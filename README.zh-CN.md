@@ -22,12 +22,14 @@ TP-Link Deco BE85 V2（IPQ9574）的 OpenWrt 23.05.5。TWRT 就是 TP 的 WRT。
 - 日本 / 美国区域，请遵守所在区域的功率规定
 - LuCI
 - 10G SFP+
-- 2.5G 电口（1G 速率）
+- 2.5G 电口
 - PPE 硬件转发
 - 风扇控制
 - 恢复页：刷机、备份分区、终端
 
 6G 测速：320 MHz 3.3 到 3.6 Gbps（8gen3），160 MHz 2.1 Gbps（iPhone Duo）。
+
+2.5G 电口是在 1G 速率下测的。驱动就是原厂的，没动过。跑 2.5G 遇到问题请提 issue。
 
 没测过：
 
@@ -40,9 +42,11 @@ TP-Link Deco BE85 V2（IPQ9574）的 OpenWrt 23.05.5。TWRT 就是 TP 的 WRT。
 
 qca-wifi 和 PPE 模块是编译好的 .ko，只能配原厂内核。用原厂驱动，三个频段现在就能跑满频宽，MLO 也有，转发走 PPE，不占 CPU。
 
-QSDK 的通用驱动用不了。TP 在无线芯片里烧了 fuse，只认 TP 签过名的固件，对应指定版本的驱动。
+无线芯片只认 TP 签过名的固件，TP 的公钥哈希烧在芯片的 fuse 里。在开发用的这台 V2 上，三个射频报出来的哈希都等于 TP 固件里根证书的 SHA-256。别人贴的 [BE85 V1](https://github.com/openwrt/openwrt/pull/22708#issuecomment-4170118668) 和 [BE800](https://github.com/openwrt/openwrt/pull/20373#issuecomment-3991030235) 的 fuse 内容里也是同一个哈希，而且 `SECURE_BOOT0_AUTH_EN` 是 1。想看自己的机器，运行 `cat /sys/bus/mhi/devices/mhi0/oem_pk_hash`，第一行应该是 `0x756b1284`。
 
-主线的 ath12k 也卡在这里，高通的固件起不来，得从原厂系统里拿，BE85（[openwrt#22708](https://github.com/openwrt/openwrt/pull/22708)）和 BE800（[openwrt#20373](https://github.com/openwrt/openwrt/pull/20373)）都有人试过。按 BE85 那个 PR 作者自己的记录，SFP+ 还没做，5G 信号很差，6G 没测，2026 年 8 月之后没再更新。
+锁的只是芯片固件，不管驱动。目前已有的 QSDK 驱动与 TP 的固件不匹配，无法驱动，所以沿用原厂的 qca-wifi。
+
+主线的 ath12k 也得用 TP 的固件，高通的[加载不了](https://github.com/openwrt/openwrt/pull/22708#issuecomment-4171234257)。换上 TP 的固件再打个补丁，ath12k 在 BE800 和 GE800 上已经能跑（[openwrt#26162](https://github.com/openwrt/openwrt/pull/26162)）。BE85 V1 还差一些（[openwrt#22708](https://github.com/openwrt/openwrt/pull/22708)），按作者自己的记录，SFP+ 还没做，5G 信号很差，6G 没测，2026 年 8 月之后没再更新。
 
 代价是内核停在 5.4。
 

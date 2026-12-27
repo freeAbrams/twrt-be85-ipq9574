@@ -22,12 +22,14 @@ Tested on hardware, as an AP:
 - JP / US region, stay within the power limits of the region you are in
 - LuCI
 - 10G SFP+
-- 2.5G RJ45, at 1G speed
+- 2.5G RJ45
 - PPE hardware offload
 - Fan control
 - Recovery page: flashing, partition backup, console
 
 Speed on 6G: 3.3 to 3.6 Gbps at 320 MHz (Snapdragon 8 Gen 3), 2.1 Gbps at 160 MHz (iPhone Duo).
+
+The 2.5G ports were tested with a 1G link. The driver is the stock one, unchanged. If 2.5G doesn't work on yours, open an issue.
 
 Not tested:
 
@@ -40,9 +42,11 @@ uhttpd in 23.05.5 has a hole ([GHSA-788h-w5m4-j5xv](https://github.com/openwrt/u
 
 qca-wifi and the PPE modules are prebuilt .ko files that only work with the stock kernel. With the stock driver all three bands run at full width today, MLO included, and the PPE forwards the traffic instead of the CPU.
 
-The generic QSDK driver doesn't work. TP-Link blew a fuse in the radio chips, so they only take firmware signed by TP-Link, and that firmware needs the matching driver version.
+The radio chips only take firmware signed by TP-Link. TP-Link's key hash is fused into them: on the V2 this was built on, all three radios report the SHA-256 of the root certificate in TP-Link's firmware. The fuse dumps of a [BE85 V1](https://github.com/openwrt/openwrt/pull/22708#issuecomment-4170118668) and a [BE800](https://github.com/openwrt/openwrt/pull/20373#issuecomment-3991030235) show the same hash, with `SECURE_BOOT0_AUTH_EN` set. To check yours, run `cat /sys/bus/mhi/devices/mhi0/oem_pk_hash`. The first line should be `0x756b1284`.
 
-ath12k on mainline hits the same wall. Qualcomm's firmware doesn't start, it has to come out of the stock image. People have tried on the BE85 ([openwrt#22708](https://github.com/openwrt/openwrt/pull/22708)) and the BE800 ([openwrt#20373](https://github.com/openwrt/openwrt/pull/20373)). By the BE85 author's own notes SFP+ is missing, 5G signal is very poor and 6G is untested, and the PR hasn't moved since August 2026.
+The lock is on the chip firmware only, not on the driver. The QSDK drivers available today don't match TP-Link's firmware and can't drive the radios, so TWRT keeps the stock qca-wifi.
+
+ath12k on mainline needs TP-Link's firmware too, Qualcomm's [doesn't load](https://github.com/openwrt/openwrt/pull/22708#issuecomment-4171234257). With it, and a patch, ath12k runs on the BE800 and GE800 ([openwrt#26162](https://github.com/openwrt/openwrt/pull/26162)). The BE85 V1 is not there yet ([openwrt#22708](https://github.com/openwrt/openwrt/pull/22708)): by the author's own notes SFP+ is missing, 5G signal is very poor and 6G is untested, and the PR hasn't moved since August 2026.
 
 The price is a kernel stuck on 5.4.
 
