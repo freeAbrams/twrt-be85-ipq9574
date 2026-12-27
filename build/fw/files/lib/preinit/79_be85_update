@@ -1,0 +1,30 @@
+#!/bin/sh
+# Cleans up after an update that lost power (platform_do_upgrade).  The prepared overlay upper.new is complete when upper.id
+# exists, and belongs to the root file system named in it.  If that one is installed the swap is finished, otherwise the
+# overlay stays what it was, also when the boot loader has installed something else in between.  Runs before the overlay is
+# mounted.  A power cut in here is harmless, the next start continues.
+be85_update() {
+	local v=/usr/libexec/be85/volumes d=/tmp/ov ov
+
+	ov="$($v dev rootfs_data)" || return
+	mkdir -p $d
+	mount -t ubifs -o ro "$ov" $d 2> /dev/null || return	# read-only fails on a volume that was never used
+	[ -e $d/upper.new ] || [ -e $d/upper.old ] || [ -e $d/upper.id ] || { umount $d; return; }
+	mount -o remount,rw $d
+	if [ -d $d/upper.new ] && [ -s $d/upper.id ] && [ "$(cat $d/upper.id)" = "$($v id)" ]; then
+		echo "- finishing the update -"
+		[ -d $d/upper ] && { rm -rf $d/upper.old; mv $d/upper $d/upper.old; }
+		mv $d/upper.new $d/upper
+		rm -rf $d/work
+	else
+		rm -f $d/upper.id		# first: without it nobody takes a half deleted upper.new for complete
+		rm -rf $d/upper.new
+		[ -d $d/upper ] || [ ! -d $d/upper.old ] || mv $d/upper.old $d/upper
+	fi
+	sync
+	rm -f $d/upper.id
+	[ -d $d/upper ] && rm -rf $d/upper.old
+	sync
+	umount $d
+}
+boot_hook_add preinit_main be85_update

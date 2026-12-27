@@ -1,0 +1,28 @@
+#!/bin/sh
+# Runs once per empty configuration.  After an update the scripts in uci-defaults run again on top of the restored settings,
+# the marker in /etc/config/be85 keeps this one from resetting them.
+[ "$(uci -q get be85.setup.done)" = 1 ] && exit 0
+# access point defaults: all ports in one bridge, address from the existing router, no DHCP server of our own.
+# No IPv6 address for the access point itself, its clients get theirs through the bridge.
+uci -q batch <<-U
+	set system.@system[0].hostname='BE85'
+	set system.@system[0].timezone='JST-9'
+	set system.@system[0].zonename='Asia/Tokyo'
+	set system.@system[0].log_size='256'
+	delete network.lan6
+	set dhcp.lan.ignore='1'
+	set dhcp.lan.dhcpv6='disabled'
+	set dhcp.lan.ra='disabled'
+	commit
+U
+# a unit sold in the US starts with the US radio data, every other one with the Japanese
+[ "$(cat /tmp/sysinfo/be85_special_id 2> /dev/null)" = 55530000 ] && uci set be85.radio.region='US' && uci commit be85
+# the driver forwards between the clients of one SSID, see _wireless_set_brsnoop_isolation in the wireless handler
+dev="$(uci -q show network | sed -n "s/^\(network\.[^.]*\)\.name='br-lan'$/\1/p" | head -n1)"
+[ -n "$dev" ] && uci set "$dev.multicast_to_unicast=0" && uci commit network
+uci -q batch <<-U
+	set be85.setup=setup
+	set be85.setup.done='1'
+	commit be85
+U
+exit 0

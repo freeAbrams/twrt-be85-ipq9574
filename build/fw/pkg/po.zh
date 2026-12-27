@@ -1,0 +1,27 @@
+MLO group	MLO 组
+Wi-Fi 7 multi-link operation: interfaces with the same group name on different radios work as one network, a Wi-Fi 7 client uses them at the same time. All radios of a group need a BE mode. Name, security and network are copied to the other interfaces of the group when you save.	Wi-Fi 7 多链路：不同射频上填写相同组名的接口会合并为一个网络，Wi-Fi 7 客户端可以同时使用这些链路。组内所有射频都要使用 BE 模式。保存时，名称、安全设置和所属网络会同步到组内其他接口。
+This radio already has an interface in the group	该射频在此组中已有一个接口
+Beamforming	波束成形
+Transmit beamforming for single and multiple users (VHT, HE and EHT), like the switch of the stock firmware.	单用户和多用户发射波束成形（VHT、HE、EHT），与原厂固件的开关作用相同。
+Follows the radio region, see System / Deco BE85.	由射频区域决定，见“系统 / Deco BE85”。
+Settings that exist only on this device.	本设备专有的设置。
+Radio region	射频区域
+Region	区域
+Selects the power tables and channel rules that TP-Link measured for the version sold in that region, and the country code of all radios. Use the region in which the device is operated. Takes effect after a reboot.	选择 TP-Link 为该地区版本测定的功率表和信道规则，同时设置所有射频的国家代码。请选择设备实际使用所在的地区。重启后生效。
+Japan (JP)	日本（JP）
+United States (US)	美国（US）
+The new region is used after the next reboot.	新区域将在下次重启后生效。
+own system, second slot used for data	自有系统，第二个槽位用作数据区
+own system, stock firmware kept in the other slot	自有系统，另一槽位保留原厂固件
+loading	正在加载
+loaded	已加载
+System slot	系统槽位
+Start confirmed	启动已确认
+not yet (%s)	尚未确认（%s）
+yes	是
+Wi-Fi driver	Wi-Fi 驱动
+Region in use	当前区域
+MAC address	MAC 地址
+CPU temperature	CPU 温度
+Radio temperature	射频温度
+not loaded, see the system log	未加载，请查看系统日志

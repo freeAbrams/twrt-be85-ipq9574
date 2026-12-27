@@ -1,0 +1,3 @@
+#!/bin/sh
+# only what the vendor programs main_fanctrl and load_phy_fw ask for; this model has no HW_VER entry
+case "$1" in MODEL) echo BE85;; *) echo;; esac

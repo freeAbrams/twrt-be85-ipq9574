@@ -1,0 +1,3 @@
+config radio 'radio'
+	# board data (power tables), regulatory database and country of all radios: JP or US.  Used at the next boot.
+	option region 'JP'

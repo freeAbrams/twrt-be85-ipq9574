@@ -1,0 +1,38 @@
+#!/bin/sh /etc/rc.common
+# Tells the boot loader that this start was good.  Without it the fourth start in a row ends in the recovery page
+# (or in the stock firmware while that is still installed).
+# A newly installed version has to prove once that it can be reached: it stays unconfirmed until something answered over
+# the network.  Later starts of the same version do not need that, so a power cut without a cable has no consequences.
+START=98
+MARK=/etc/be85-confirmed
+
+# both only exist after an answer from another device: an address from a DHCP server, a confirmed neighbour entry
+answered() {
+	[ -n "$(ubus -t 5 call network.interface dump | jsonfilter -e '@.interface[@.proto="dhcp" && @.up=true]["ipv4-address"][*].address')" ] ||
+		[ -n "$(ip neigh show nud reachable)" ]
+}
+
+confirm() {
+	local i v
+
+	for i in $(seq 1 60); do
+		[ "$(cat /tmp/qca-wifi.state 2> /dev/null)" != loading ] && break
+		sleep 5
+	done
+	sleep 60
+	ubus -t 5 call network.interface.lan status > /dev/null && pidof uhttpd dropbear > /dev/null || {
+		logger -t be85 "management services are not running, this start is not confirmed"
+		return
+	}
+	v="$(/usr/libexec/be85/volumes id)"		# empty if unreadable
+	[ -n "$v" ] && [ "$(cat $MARK 2> /dev/null)" = "$v" ] || {
+		answered || logger -t be85 "new version, no answer from the network yet, this start is not confirmed until there is one"
+		until answered; do sleep 5; done
+		[ -n "$v" ] && echo "$v" > $MARK && sync
+	}
+	fw_printenv -n bootcount > /dev/null 2>&1 && fw_setenv bootcount
+	/usr/libexec/be85/volumes cleanup
+	logger -t be85 "start confirmed"
+}
+
+start() { confirm > /dev/null 2>&1 & }

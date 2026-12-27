@@ -1,0 +1,6 @@
+#!/bin/sh
+# WPS push button for every access point that has WPS switched on
+[ "$ACTION" = released ] && [ -r /var/run/hostapd ] && for s in /var/run/hostapd/ath*; do
+	hostapd_cli -i "${s##*/}" wps_pbc > /dev/null 2>&1
+done
+return 0

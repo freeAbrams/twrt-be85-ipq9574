@@ -1,0 +1,6 @@
+#!/bin/sh
+# insmod with the modules it depends on: insmod <module> [parameters]
+for d in $(modinfo "$1" 2> /dev/null | sed -n 's/^depends:[[:space:]]*//p' | tr ',' ' '); do
+	[ -d "/sys/module/$(echo "$d" | tr - _)" ] || modprobe "$d"
+done
+exec /sbin/insmod "$@"

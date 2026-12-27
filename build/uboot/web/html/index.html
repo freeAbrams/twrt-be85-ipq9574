@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BE85 uboot2</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--pri:#2f80c9;--pri2:#256aa8;--text:#26323f;--dim:#64727f;--bg:#eef1f6;--card:#fff;--line:#dde3ea;--soft:#f5f7fa;--ok:#1f9d61;--bad:#d64545;--warn:#b7791f;--term:#10151f;--termtext:#d6deeb}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--pri:#5dade2;--pri2:#85c1e9;--text:#d9dfe8;--dim:#93a0b0;--bg:#12161f;--card:#1b2230;--line:#2d3747;--soft:#222b3b;--ok:#4ecb8b;--bad:#f07070;--warn:#e0b050;--term:#0b0f17}}
+:root[data-theme=dark]{--pri:#5dade2;--pri2:#85c1e9;--text:#d9dfe8;--dim:#93a0b0;--bg:#12161f;--card:#1b2230;--line:#2d3747;--soft:#222b3b;--ok:#4ecb8b;--bad:#f07070;--warn:#e0b050;--term:#0b0f17}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+body{font:15px/1.6 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text)}
+button,input,select{font:inherit;color:inherit}
+button,.btn{background:var(--pri);color:#fff;border:0;border-radius:8px;padding:.5rem 1.1rem;cursor:pointer;text-decoration:none;display:inline-block}
+:root[data-theme=dark] button:not(.plain),:root[data-theme=dark] .btn{color:#0d1420}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) button:not(.plain),:root:not([data-theme=light]) .btn{color:#0d1420}}
+button:hover,.btn:hover{background:var(--pri2)}
+button:disabled{opacity:.45;cursor:default}
+button.plain,.btn.plain{background:var(--soft);color:var(--text)!important;border:1px solid var(--line)}
+button.plain:hover,.btn.plain:hover{border-color:var(--pri);background:var(--soft)}
+button.danger{background:var(--bad);color:#fff!important}
+:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+header{background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.bar{max-width:920px;margin:auto;padding:.7rem 1rem 0;display:flex;align-items:center;gap:.8rem}
+.bar b{font-size:1.1rem}
+.bar .grow{flex:1}
+.bar button{padding:.2rem .6rem;font-size:.85rem;white-space:nowrap}
+.bar b{white-space:nowrap}
+@media(max-width:560px){.wide,.bar .dim{display:none}.card{padding:1rem}th,td{padding:.4rem .3rem}td .btn{padding:.15rem .4rem;font-size:.8rem}}
+#net{font-size:.85rem;color:var(--dim);white-space:nowrap}
+#net::before{content:"";display:inline-block;width:.6em;height:.6em;border-radius:50%;background:var(--bad);margin-right:.4em}
+#net.on::before{background:var(--ok)}
+nav{max-width:920px;margin:auto;padding:0 .6rem;display:flex;overflow-x:auto;scrollbar-width:none}
+nav button{background:none!important;color:var(--dim)!important;border-radius:0;border-bottom:3px solid transparent;padding:.55rem .9rem;white-space:nowrap}
+nav button[aria-selected=true]{color:var(--pri)!important;border-color:var(--pri);font-weight:600}
+main{max-width:920px;margin:1rem auto;padding:0 1rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:1.2rem 1.3rem;margin-bottom:1rem}
+h2{font-size:1.1rem;margin-bottom:.6rem}
+p{margin-bottom:.6rem}
+.dim{color:var(--dim);font-size:.9rem}
+.row{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin-top:.8rem}
+#drop{display:block;border:2px dashed var(--line);border-radius:12px;padding:2rem 1rem;text-align:center;cursor:pointer;background:var(--soft)}
+#drop:hover,#drop.over,#drop:focus-within{border-color:var(--pri)}
+#drop input{position:absolute;opacity:0;width:1px;height:1px}
+#drop strong{display:block;color:var(--pri);font-size:1.05rem}
+.meter{height:12px;border-radius:6px;background:var(--soft);border:1px solid var(--line);overflow:hidden;margin:.6rem 0}
+.meter i{display:block;height:100%;width:0;background:var(--pri);transition:width .3s}
+.note{border-left:4px solid var(--pri);background:var(--soft);border-radius:0 8px 8px 0;padding:.6rem .9rem;margin:.8rem 0}
+.note.ok{border-color:var(--ok)}.note.bad{border-color:var(--bad)}.note.warn{border-color:var(--warn)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.92rem}
+th,td{text-align:left;padding:.4rem .5rem;border-bottom:1px solid var(--line);vertical-align:middle}
+th{color:var(--dim);font-weight:500}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td .btn{padding:.15rem .6rem;font-size:.85rem}
+code,pre,#cmd{font-family:ui-monospace,Consolas,Menlo,monospace}
+#log{background:var(--term);color:var(--termtext);border-radius:8px;padding:.8rem;height:52vh;min-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-word;font-size:.82rem;line-height:1.45}
+#cmd{flex:1;min-width:180px;background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:.5rem .7rem;font-size:.9rem}
+footer{max-width:920px;margin:0 auto 2rem;padding:0 1.2rem;color:var(--dim);font-size:.8rem}
+footer a{color:var(--dim)}
+</style>
+</head>
+<body>
+<header>
+<div class="bar"><b>Deco BE85</b><span class="dim">uboot2</span><span class="grow"></span><span id="net" role="status"></span>
+<button class="plain" id="lang"></button><button class="plain" id="theme" data-t="theme"></button></div>
+<nav role="tablist">
+<button role="tab" data-p="update" data-t="tUpdate"></button>
+<button role="tab" data-p="device" data-t="tDevice"></button>
+<button role="tab" data-p="backup" data-t="tBackup"></button>
+<button role="tab" data-p="term" data-t="tTerm"></button>
+</nav>
+</header>
+<main>
+<section id="p-update">
+<div class="card">
+<h2 data-t="upTitle"></h2>
+<p class="dim" data-t="upText"></p>
+<label id="drop"><input type="file" id="file" accept=".itb"><strong data-t="pick"></strong><span class="dim" id="fname" data-t="pick2"></span></label>
+<div id="prog" hidden><div class="meter" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i id="fill"></i></div><div id="ptext" class="dim" aria-live="polite"></div></div>
+<div id="result"></div>
+</div>
+</section>
+<section id="p-device" hidden>
+<div class="card"><h2 data-t="ports"></h2><div id="ports"></div><p class="dim" id="dhcp" style="margin-top:.6rem"></p></div>
+<div class="card"><h2 data-t="flash"></h2><p class="dim" data-t="flashText"></p><div id="info"></div><div class="row"><button id="read" data-t="read"></button></div></div>
+<div class="card"><h2 data-t="start"></h2><p class="dim" data-t="startText"></p>
+<div class="row"><button id="restart" data-t="restart"></button><button class="plain" id="once" data-t="once"></button></div></div>
+<div class="card"><h2 data-t="wipe"></h2><p class="dim" data-t="wipeText"></p><div class="row"><button class="danger" id="wipe" data-t="wipe"></button></div></div>
+</section>
+<section id="p-backup" hidden>
+<div class="card"><h2 data-t="bkTitle"></h2><p class="dim" data-t="bkText"></p><div class="note warn" data-t="bkWarn"></div><div class="scroll"><table id="parts"></table></div></div>
+</section>
+<section id="p-term" hidden>
+<div class="card"><h2 data-t="tTerm"></h2><p class="dim" data-t="termText"></p><pre id="log" tabindex="0"></pre>
+<form class="row" id="form"><input id="cmd" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="1000"><button data-t="run"></button><button type="button" class="plain" id="stop" data-t="stop"></button></form>
+<div class="row" id="quick"></div></div>
+</section>
+</main>
+<footer><span id="ver"></span><br><span data-t="credit"></span> <a href="https://github.com/1980490718/u-boot-2016" rel="noreferrer">1980490718/u-boot-2016</a> (GPL-2.0), lwIP (BSD)</footer>
+<script>
+'use strict';
+const T={
+zh:{theme:'明暗',tUpdate:'更新固件',tDevice:'设备',tBackup:'备份',tTerm:'终端',on:'已连接',off:'连接断开',
+upTitle:'更新固件',upText:'选择 be85-openwrt.itb（只更新系统）或 be85-install.itb（连 uboot2 一起更新）。先上传并检查，确认后才写入闪存。',
+pick:'选择文件',pick2:'或把文件拖到这里',notpkg:'这不是 BE85 的更新包，没有上传。原厂固件请用原厂恢复页（按住 reset 上电）。',big:'文件超过 64 MB，没有上传。',
+sending:'上传中',checking:'正在检查文件…',badpkg:'检查没有通过，闪存没有改动：',lost:'上传中断，闪存没有改动。请检查网线后重试。',refused:'设备拒绝了请求：',busy:'设备正忙，请稍后再试。',backupbusy:'备份正在下载，请等它结束。',
+ready:'文件检查通过',linux:'内核',rootfs:'系统',uboot2:'uboot2（引导程序）',keep:'现有设置会保留。',wipes:'这个包会清空现有设置！',ub:'这个包会同时更换 uboot2。万一新的 uboot2 启动不了，可以用原厂恢复页（按住 reset 上电）救回。',
+install:'写入闪存',cancel:'取消',writing:'正在写入，请不要断电',done:'写入完成，设备正在自动重启。绿灯常亮后就可以使用。',failed:'写入失败。设备还停在这个页面，可以重新上传。最后的日志：',
+again:'重新选择文件',ports:'网口',port:'端口',none:'没有插网线',dhcpon:'本机正在分配地址（192.168.0.100 起）。',dhcpprobing:'正在检查网络里有没有其他 DHCP 服务器…',dhcpoff:'网络里已有 DHCP 服务器 {0}，本机不分配地址。',
+flash:'闪存内容',flashText:'按下按钮才会读取闪存。',read:'读取',reading:'读取中…',slot:'分区槽',own:'OpenWrt',stock:'原厂固件',overlay:'数据分区',unknown:'空或无法识别',vol:'卷',size:'大小',free:'空闲',damaged:'损坏',settings:'保存的设置',nosys:'没有可用的系统',
+start:'启动',startText:'重启后按平时的顺序启动。启动一次原厂固件不会改变默认设置。',restart:'重启',once:'只启动一次原厂固件',restarting:'设备正在重启。',askRestart:'现在重启设备？',askOnce:'重启并只启动一次原厂固件？之后再断电上电会回到 OpenWrt。',
+wipe:'恢复出厂设置',wipeText:'清空 OpenWrt 的全部设置和自己安装的软件，系统本身保留。',askWipe:'确定清空 OpenWrt 的全部设置？无法撤销。',wiped:'设置已清空。',err:'操作失败：',
+bkTitle:'备份闪存',bkText:'“数据”是经过 ECC 纠错的内容；“原始”带备用区，不做纠错，可直接用于编程器。读不出的页填 FF。',bkWarn:'备份里有 Wi-Fi 密码和设备密钥，请妥善保管。',part:'分区',offset:'起始',ecc:'数据',raw:'原始',full:'整片闪存',
+termText:'这里能看到 uboot2 从上电开始的全部输出，也可以输入命令。',run:'执行',stop:'中断',credit:'界面和网络协议栈来自'},
+en:{theme:'Theme',tUpdate:'Update',tDevice:'Device',tBackup:'Backup',tTerm:'Terminal',on:'Connected',off:'No connection',
+upTitle:'Update firmware',upText:'Choose be85-openwrt.itb (system only) or be85-install.itb (system and uboot2). The file is uploaded and checked first; the flash is written only after you confirm.',
+pick:'Choose a file',pick2:'or drop it here',notpkg:'This is not a BE85 update package, nothing was uploaded. For stock firmware use the stock recovery page (hold reset at power-on).',big:'The file is larger than 64 MB, nothing was uploaded.',
+sending:'Uploading',checking:'Checking the file…',badpkg:'The check failed, the flash was not changed:',lost:'Upload interrupted, the flash was not changed. Check the cable and try again.',refused:'The unit refused the request:',busy:'The unit is busy, try again later.',backupbusy:'A backup is being downloaded, wait until it has finished.',
+ready:'File is good',linux:'Kernel',rootfs:'System',uboot2:'uboot2 (boot loader)',keep:'Your settings are kept.',wipes:'This package erases your settings!',ub:'This package also replaces uboot2. If the new one should not start, the stock recovery page (hold reset at power-on) brings the unit back.',
+install:'Write to flash',cancel:'Cancel',writing:'Writing, do not disconnect the power',done:'Finished. The unit restarts by itself; it is ready when the light is steady green.',failed:'Writing failed. The unit is still on this page, you can upload again. Last messages:',
+again:'Choose another file',ports:'Network ports',port:'Port',none:'No cable',dhcpon:'This unit gives out addresses (192.168.0.100 and up).',dhcpprobing:'Looking for another DHCP server…',dhcpoff:'DHCP server {0} is on this network, this unit gives out no addresses.',
+flash:'Flash content',flashText:'The flash is read only when you press the button.',read:'Read',reading:'Reading…',slot:'Slot',own:'OpenWrt',stock:'stock firmware',overlay:'data',unknown:'empty or unknown',vol:'Volume',size:'Size',free:'free',damaged:'damaged',settings:'Saved settings',nosys:'no usable system',
+start:'Start',startText:'A restart follows the usual order. Starting the stock firmware once does not change the default.',restart:'Restart',once:'Start stock firmware once',restarting:'The unit is restarting.',askRestart:'Restart the unit now?',askOnce:'Restart into the stock firmware once? The next power-on starts OpenWrt again.',
+wipe:'Factory reset',wipeText:'Erases all OpenWrt settings and packages you installed. The system itself stays.',askWipe:'Erase all OpenWrt settings? This cannot be undone.',wiped:'Settings erased.',err:'Failed:',
+bkTitle:'Back up the flash',bkText:'"Data" is the content after error correction; "raw" includes the spare area, uncorrected, ready for a programmer. Unreadable pages are filled with FF.',bkWarn:'Backups contain Wi-Fi passwords and device keys, keep them safe.',part:'Partition',offset:'Start',ecc:'Data',raw:'Raw',full:'Whole flash',
+termText:'Everything uboot2 has printed since power-on. You can also type commands.',run:'Run',stop:'Stop',credit:'Look and network stack from'}};
+const $=i=>document.getElementById(i),store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){}};
+let lang=store('lang')||(/^zh/i.test(navigator.language)?'zh':'en'),st={},page='update',phase='idle',seq=0,parts=null,misses=0,info=null;
+const t=k=>T[lang][k]||k;
+function el(tag,o,...kids){const e=document.createElement(tag);for(const k in o||{})k in e?e[k]=o[k]:e.setAttribute(k,o[k]);e.append(...kids.filter(x=>x!=null));return e}
+const mb=n=>n>=1<<20?(n/1048576).toFixed(1)+' MB':n>=1024?(n/1024).toFixed(0)+' KB':n+' B';
+const note=(cls,...k)=>el('div',{className:'note '+cls},...k);
+async function api(path,o){const r=await fetch(path,o);let j;try{j=await r.json()}catch(e){j={ok:0,why:r.status}}return j}
+const post=(p,b)=>api('/api/'+p,{method:'POST',headers:{'X-BE85':'1'},body:b||''});
+const why=w=>w=='busy'?t('busy'):w=='backup'?t('backupbusy'):t('err')+' '+w;
+function meter(p,s){$('prog').hidden=false;$('fill').style.width=p+'%';$('prog').firstChild.setAttribute('aria-valuenow',Math.round(p));$('ptext').textContent=s}
+function result(...k){$('result').replaceChildren(...k)}
+function reset(){phase='idle';$('prog').hidden=true;$('drop').hidden=false;$('file').value='';$('fname').textContent=t('pick2');result()}
+async function lastlog(){try{const r=await fetch('/api/log?since=0'),a=(await r.text()).split('\n').filter(l=>l.startsWith('be85: ')).map(l=>l.slice(6));return a.slice(a.findLastIndex(l=>l.startsWith('received '))+1).slice(-6).join('\n')}catch(e){return''}}
+async function choose(f){
+ if(!f||phase!='idle')return;
+ const h=new Uint8Array(await f.slice(0,4).arrayBuffer());
+ if(f.size>64<<20){result(note('bad',t('big')));return}
+ if(h[0]!=0xd0||h[1]!=0x0d||h[2]!=0xfe||h[3]!=0xed){result(note('bad',t('notpkg')));$('file').value='';return}
+ phase='upload';result();$('drop').hidden=true;
+ const x=new XMLHttpRequest(),t0=Date.now();
+ x.open('POST','/api/upload');x.setRequestHeader('X-BE85','1');x.setRequestHeader('Content-Type','application/octet-stream');
+ x.upload.onprogress=e=>{const s=(Date.now()-t0)/1000;meter(e.loaded/f.size*100,`${t('sending')} ${f.name}: ${mb(Math.min(e.loaded,f.size))} / ${mb(f.size)}${s>1?', '+mb(e.loaded/s)+'/s':''}`)};
+ x.upload.onload=()=>meter(100,t('checking'));
+ x.onerror=()=>{reset();result(note('bad',t('lost')))};
+ x.onload=async()=>{let j={};try{j=JSON.parse(x.responseText)}catch(e){}
+  if(j.ok){phase='ready';$('prog').hidden=true;ready(f,j)}
+  else{reset();result(j.why=='package'?note('bad',t('badpkg'),el('pre',{style:'white-space:pre-wrap;margin-top:.4rem'},await lastlog())):note('bad',why(j.why||x.status)))}};
+ x.send(f)}
+function ready(f,j){
+ const b=el('button',{},t('install')),c=el('button',{className:'plain'},t('cancel'));
+ b.onclick=async()=>{b.disabled=c.disabled=true;const r=await post('flash').catch(()=>({why:t('off')}));if(r.ok){phase='write';result();meter(0,t('writing'));poll()}else{b.disabled=c.disabled=false;result(note('bad',why(r.why)),b.parentNode)}};
+ c.onclick=reset;
+ const ub=j.parts.some(p=>p.name=='uboot2');
+ result(el('h2',{style:'margin-top:1rem'},t('ready')),el('p',{},j.name||f.name),
+  el('table',{},...j.parts.map(p=>el('tr',{},el('td',{},t(p.name)),el('td',{className:'num'},mb(p.size))))),
+  j.wipe?note('bad',t('wipes')):note('ok',t('keep')),ub?note('warn',t('ub')):null,el('div',{className:'row'},b,c))}
+async function poll(){
+ clearTimeout(poll.t);
+ let ms=phase=='write'?500:page=='term'?700:2000;
+ try{
+  const c=new AbortController(),k=setTimeout(()=>c.abort(),4000);
+  st=await api('/api/status',{signal:c.signal});clearTimeout(k);misses=0;
+  $('net').className='on';$('net').textContent=t('on');$('ver').textContent=st.version;$('stop').disabled=!st.busy;
+  if(phase=='write'){
+   if(st.state=='writing')meter(st.total>1?st.done/st.total*100:0,t('writing')+(st.total>1?` ${Math.floor(st.done/st.total*100)} %`:''));
+   else if(st.state=='done'){phase='done';meter(100,'100 %');result(note('ok',t('done')))}
+   else if(st.state=='failed'){phase='idle';const l=await lastlog();reset();result(note('bad',t('failed'),el('pre',{style:'white-space:pre-wrap;margin-top:.4rem'},l)))}
+  }
+  else if(phase=='idle'&&st.state=='writing'){phase='write';$('drop').hidden=true;result()}
+  if(page=='device')ports();
+  if(page=='term')await log();
+ }catch(e){if(++misses>1){$('net').className='';$('net').textContent=t('off')}}
+ poll.t=setTimeout(poll,ms)}
+function ports(){
+ const p=st.ports||[],up=p.map((s,i)=>[s,i]).filter(x=>x[0]);
+ $('ports').replaceChildren(up.length?el('table',{},...up.map(([s,i])=>el('tr',{},el('td',{},`${t('port')} ${i+1}`),el('td',{className:'num'},s>=1000?s/1000+' Gbit/s':s+' Mbit/s')))):t('none'));
+ $('dhcp').textContent=/^\d/.test(st.dhcp)?t('dhcpoff').replace('{0}',st.dhcp):t('dhcp'+st.dhcp)}
+function showinfo(){
+ if(!info){$('info').replaceChildren();return}
+ const k=[];
+ if(!info.system)k.push(note('bad',t('nosys')));
+ info.slots.forEach((s,i)=>{const nm=i==info.slot?t('own'):t(info.other);
+  k.push(el('h2',{style:'margin-top:1rem;font-size:1rem'},`${t('slot')} ${i}: ${nm}`));
+  if(s.volumes.length)k.push(el('div',{className:'scroll'},el('table',{},el('tr',{},el('th',{},t('vol')),el('th',{className:'num'},t('size'))),
+   ...s.volumes.map(v=>el('tr',{},el('td',{},el('code',{},v.name),v.damaged?' '+t('damaged'):''),el('td',{className:'num'},mb(v.blocks*s.leb)))),
+   el('tr',{},el('td',{className:'dim'},t('free')),el('td',{className:'num dim'},mb(s.free*s.leb))))))});
+ if(info.settings.length)k.push(el('h2',{style:'margin-top:1rem;font-size:1rem'},t('settings')),...info.settings.map(s=>el('div',{},el('code',{},s))));
+ $('info').replaceChildren(...k)}
+async function readinfo(){$('read').disabled=true;$('read').textContent=t('reading');
+ try{const j=await post('info');if(j.ok)info=j;showinfo();if(!j.ok)$('info').append(note('bad',why(j.why)))}catch(e){$('info').append(note('bad',t('off')))}
+ $('read').disabled=false;$('read').textContent=t('read')}
+async function doit(btn,ask,fn,msg){if(!confirm(t(ask)))return;btn.disabled=true;let j;try{j=await fn()}catch(e){j={why:t('off')}}btn.disabled=false;
+ const c=btn.closest('.card');c.querySelectorAll('.note').forEach(n=>n.remove());c.append(j.ok?note('ok',t(msg)):note('bad',why(j.why)));return j.ok}
+async function backup(){
+ if(!parts){try{parts=await api('/api/parts')}catch(e){return}}
+ const a=(n,r)=>el('a',{className:'btn plain',href:'/backup?part='+encodeURIComponent(n)+(r?'&raw=1':''),download:''},t(r?'raw':'ecc'));
+ const line=(n,l,o,s)=>el('tr',{},el('td',{},l),el('td',{className:'num wide'},o),el('td',{className:'num'},mb(s)),el('td',{style:'white-space:nowrap'},a(n,0),' ',a(n,1)));
+ $('parts').replaceChildren(el('tr',{},el('th',{},t('part')),el('th',{className:'num wide'},t('offset')),el('th',{className:'num'},t('size')),el('th',{})),
+  line('full-flash',el('b',{},t('full')),'0x0',parts.flash),...parts.parts.map(p=>line(p.name,el('code',{},p.name),'0x'+p.start.toString(16),p.size)))}
+async function log(){
+ if(st.log==seq)return;
+ const r=await fetch('/api/log?since='+(st.log<seq?0:seq)),x=await r.text(),l=$('log'),end=l.scrollHeight-l.scrollTop-l.clientHeight<40;
+ if(st.log<seq)l.textContent='';
+ seq=+r.headers.get('X-Seq');l.append(x);if(end)l.scrollTop=l.scrollHeight}
+const hist=[];let hp=0;
+async function run(c){if(!c.trim())return;hist.push(c);hp=hist.length;const j=await post('cmd',c).catch(()=>({why:t('off')}));if(!j.ok)$('log').append('\n['+why(j.why)+']\n');poll()}
+function show(p){page=p;for(const s of document.querySelectorAll('main section'))s.hidden=s.id!='p-'+p;for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-selected',b.dataset.p==p);
+ if(p=='backup')backup();if(p=='device')ports();if(p=='term')setTimeout(()=>{$('log').scrollTop=1e9;$('cmd').focus({preventScroll:true})});poll()}
+function texts(){document.documentElement.lang=lang;$('lang').textContent=lang=='zh'?'English':'中文';for(const e of document.querySelectorAll('[data-t]'))e.textContent=t(e.dataset.t);showinfo();if(page=='backup')backup()}
+$('lang').onclick=()=>{lang=lang=='zh'?'en':'zh';store('lang',lang);texts();poll()};
+$('theme').onclick=()=>{const r=document.documentElement,d=r.dataset.theme?r.dataset.theme=='dark':matchMedia('(prefers-color-scheme:dark)').matches;r.dataset.theme=d?'light':'dark';store('theme',r.dataset.theme)};
+if(store('theme'))document.documentElement.dataset.theme=store('theme');
+for(const b of document.querySelectorAll('nav button'))b.onclick=()=>show(b.dataset.p);
+$('file').onchange=e=>choose(e.target.files[0]);
+for(const n of['dragover','dragleave','drop'])$('drop').addEventListener(n,e=>{e.preventDefault();$('drop').classList.toggle('over',n=='dragover');if(n=='drop')choose(e.dataTransfer.files[0])});
+$('read').onclick=readinfo;
+$('restart').onclick=e=>doit(e.target,'askRestart',()=>post('restart'),'restarting');
+$('once').onclick=e=>doit(e.target,'askOnce',async()=>{const j=await post('set','boot_once=stock');return j.ok?post('restart'):j},'restarting');
+$('wipe').onclick=e=>doit(e.target,'askWipe',()=>post('wipe'),'wiped');
+$('form').onsubmit=e=>{e.preventDefault();run($('cmd').value);$('cmd').value=''};
+$('stop').onclick=()=>post('stop');
+$('cmd').onkeydown=e=>{const d=e.key=='ArrowUp'?-1:e.key=='ArrowDown'?1:0;if(d){e.preventDefault();hp=Math.max(0,Math.min(hist.length,hp+d));e.target.value=hist[hp]||''}};
+for(const c of['be85 status','printenv','help'])$('quick').append(el('button',{className:'plain',type:'button',onclick:()=>run(c)},c));
+texts();show('update');
+</script>
+</body>
+</html>

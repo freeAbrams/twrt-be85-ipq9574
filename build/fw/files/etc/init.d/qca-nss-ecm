@@ -1,0 +1,20 @@
+#!/bin/sh /etc/rc.common
+# connection manager: accelerates bridged and routed flows in the PPE and SFE
+START=26
+STOP=90
+
+boot() { start; }
+start() {
+	[ -e /sys/bus/platform/drivers/nss-ppe/soc:nss-ppe ] || return 0
+	[ -d /sys/module/ecm ] || /usr/libexec/be85/insmod ecm front_end_selection=0 || return 1
+	sysctl -qw net.bridge.bridge-nf-call-ip6tables=1 net.bridge.bridge-nf-call-iptables=1
+	[ -d /sys/module/umac ] && [ ! -d /sys/module/ecm_wifi_plugin ] && /usr/libexec/be85/insmod ecm-wifi-plugin
+	return 0
+}
+stop() {
+	[ -d /sys/module/ecm ] || return 0
+	sysctl -qw net.bridge.bridge-nf-call-ip6tables=0 net.bridge.bridge-nf-call-iptables=0
+	echo 1 > /sys/kernel/debug/ecm/front_end_ipv4_stop
+	echo 1 > /sys/kernel/debug/ecm/front_end_ipv6_stop
+	echo 1 > /sys/kernel/debug/ecm/ecm_db/defunct_all
+}

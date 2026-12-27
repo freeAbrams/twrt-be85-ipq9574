@@ -1,0 +1,1682 @@
+--- src-stock/include/configs/ipq9574.h
++++ src-boot2/include/configs/ipq9574.h
+@@ -84,7 +84,11 @@
+ #define GPIO_IN_OUT_ADDR(x)		(TLMM_BASE + 0x4 + (x)*0x1000)
+ 
+ #define CONFIG_SYS_SDRAM_BASE		0x40000000
++#ifdef CONFIG_BE85_BOOT2	/* the stock U-Boot still occupies its own area, see the end of this file */
++#define CONFIG_SYS_TEXT_BASE		0x4C400000
++#else
+ #define CONFIG_SYS_TEXT_BASE		0x4A400000
++#endif
+ #define CONFIG_SYS_SDRAM_SIZE		0x10000000
+ #define CONFIG_MAX_RAM_BANK_SIZE	CONFIG_SYS_SDRAM_SIZE
+ #define CONFIG_SYS_LOAD_ADDR		(CONFIG_SYS_SDRAM_BASE + (256 << 20))
+@@ -426,4 +430,39 @@
+ #define CONFIG_UIP_HTTPD
+ #define CONFIG_NVRAMMANAGER
+ 
++#ifdef CONFIG_BE85_BOOT2
++/*
++ * Second stage, see board/qca/arm/ipq9574/be85_boot2.c.  The stock U-Boot does not relocate and still occupies
++ * 0x4A100000-0x4A5FFFFF when it starts this program, so it is linked in ordinary RAM above the TZ and SMEM areas.
++ */
++#undef CONFIG_BOOTCOMMAND
++#define CONFIG_BOOTCOMMAND		"be85 auto"
++#undef CONFIG_ENV_IS_IN_NAND
++#undef CONFIG_ENV_IS_IN_SPI_FLASH
++#undef CONFIG_ENV_IS_IN_MMC
++#define CONFIG_ENV_IS_NOWHERE
++#undef CONFIG_ENV_RANGE		/* the stock value is read from SMEM together with the env partition */
++#define CONFIG_ENV_RANGE		CONFIG_ENV_SIZE
++#undef CONFIG_QCA_APPSBL_DLOAD
++#undef CONFIG_CMD_FLASHWRITE
++#undef CONFIG_IPQ_TZT
++#undef CONFIG_SMP_CMD_SUPPORT
++#undef CONFIG_VERSION_ROLLBACK_PARTITION_INFO
++#undef CONFIG_NVRAMMANAGER
++#undef CONFIG_UIP_HTTPD		/* replaced by failsafe/ */
++#undef CONFIG_USB_XHCI_IPQ
++#undef CONFIG_USB_XHCI
++#undef CONFIG_USB_XHCI_DWC3
++#undef CONFIG_CMD_USB
++#undef CONFIG_USB_STORAGE
++#undef CONFIG_QCA_MMC
++#undef CONFIG_MMC
++#undef CONFIG_CMD_MMC
++#undef CONFIG_GENERIC_MMC
++#undef CONFIG_SDHCI
++#undef CONFIG_SDHCI_QCA
++#undef CONFIG_SDHCI_SUPPORT
++#undef CONFIG_MMC_ADMA
++#endif
++
+ #endif /* _IPQ9574_H */
+--- src-stock/board/qca/arm/common/board_init.c
++++ src-boot2/board/qca/arm/common/board_init.c
+@@ -98,8 +98,8 @@
+ int board_init(void)
+ {
+ 	int ret;
+-	uint32_t start_blocks;
+-	uint32_t size_blocks;
++	uint32_t start_blocks __maybe_unused;
++	uint32_t size_blocks __maybe_unused;
+ 
+ #ifdef CONFIG_IPQ_REPORT_L2ERR
+         u32 l2esr;
+@@ -363,9 +363,9 @@
+ #ifdef CONFIG_FLASH_PROTECT
+ void board_flash_protect(void)
+ {
+-	int num_part;
+-	int i;
+-	int ret;
++	int num_part __maybe_unused;
++	int i __maybe_unused;
++	int ret __maybe_unused;
+ #ifdef CONFIG_QCA_MMC
+ 	block_dev_desc_t *mmc_dev;
+ 	disk_partition_t info;
+--- src-stock/board/qca/arm/common/fdt_fixup.c
++++ src-boot2/board/qca/arm/common/fdt_fixup.c
+@@ -19,6 +19,9 @@
+ #include <stdlib.h>
+ #include "fdt_info.h"
+ 
++#ifdef CONFIG_BE85_BOOT2
++extern void be85_ft_fixup(void *blob);
++#endif
+ DECLARE_GLOBAL_DATA_PTR;
+ 
+ #ifdef CONFIG_QPIC_SERIAL
+@@ -1085,7 +1088,7 @@
+ #endif
+ 	fdt_fixup_memory_banks(blob, &memory_start, &memory_size, 1);
+ 	ipq_fdt_fixup_version(blob);
+-#ifndef CONFIG_QCA_APPSBL_DLOAD
++#if !defined(CONFIG_QCA_APPSBL_DLOAD) && !defined(CONFIG_BE85_BOOT2)	/* same reserved memory as with the stock U-Boot */
+ 	ipq_fdt_mem_rsvd_fixup(blob);
+ #endif
+ 	if (((sfi->flash_type == SMEM_BOOT_NAND_FLASH) ||
+@@ -1203,6 +1206,9 @@
+ #endif
+ 
+ 	fdt_fixup_sdx65_gpio(blob);
++#ifdef CONFIG_BE85_BOOT2
++	be85_ft_fixup(blob);
++#endif
+ 	return 0;
+ }
+ 
+--- src-stock/board/qca/arm/common/Makefile
++++ src-boot2/board/qca/arm/common/Makefile
+@@ -1,7 +1,9 @@
++ifndef CONFIG_BE85_BOOT2
+ obj-y := cmd_bootqca.o
+ obj-y += cmd_blowsecfuse.o
+ obj-y += cmd_sec_auth.o
+ obj-y += cmd_exectzt.o
++endif
+ obj-$(CONFIG_IPQ_TZT) += cmd_tzt.o
+ obj-$(CONFIG_SMP_CMD_SUPPORT) += cmd_runmulticore.o
+ obj-y += fdt_info.o
+--- src-stock/board/qca/arm/ipq9574/ipq9574.c
++++ src-boot2/board/qca/arm/ipq9574/ipq9574.c
+@@ -1489,7 +1489,7 @@
+ 	return;
+ }
+ 
+-static int is_test_mode(void)
++static int __maybe_unused is_test_mode(void)
+ {
+ 	qca_smem_flash_info_t *smem = &qca_smem_flash_info;
+ 	char runcmd[256];
+@@ -1599,7 +1599,11 @@
+ 	led_init_start();
+ 
+ 	/* check if we are under test mode */
++#ifdef CONFIG_BE85_BOOT2
++	test_mode = 0;		/* stock code mounts factory_data here */
++#else
+ 	test_mode = is_test_mode();
++#endif
+ 	if (test_mode)
+ 	{
+ 		/* test mode, turn on LED in sequence */
+--- src-stock/board/qca/arm/ipq9574/Makefile
++++ src-boot2/board/qca/arm/ipq9574/Makefile
+@@ -2,4 +2,4 @@
+ cppflags-y += -I$(srctree)/board/qca/arm/ipq9574
+ obj-y	:= ipq9574.o
+ obj-y	+= clock.o
+-
++obj-$(CONFIG_BE85_BOOT2) += be85_boot2.o be85_entry.o
+--- src-stock/Makefile
++++ src-boot2/Makefile
+@@ -700,6 +700,7 @@
+ libs-$(CONFIG_HAS_POST) += post/
+ libs-y += test/
+ libs-y += test/dm/
++libs-$(CONFIG_BE85_BOOT2) += failsafe/
+ libs-$(CONFIG_UT_ENV) += test/env/
+ 
+ libs-y += $(if $(BOARDDIR),board/$(BOARDDIR)/)
+--- src-stock/arch/arm/cpu/armv7/qca/common/smem.c
++++ src-boot2/arch/arm/cpu/armv7/qca/common/smem.c
+@@ -1326,3 +1326,15 @@
+ 	"print SMEM FLASH information",
+ 	"\n    - print flash details gathered from SMEM\n"
+ );
++
++#ifdef CONFIG_BE85_BOOT2
++/* partition number i: name (17 bytes), first block, blocks */
++int be85_smem_part(int i, char *name, u32 *start, u32 *size)
++{
++	if (i >= smem_ptable.len)
++		return -ENOENT;
++	memcpy(name, smem_ptable.parts[i].name, SMEM_PTN_NAME_MAX);
++	name[SMEM_PTN_NAME_MAX] = 0;
++	return smem_getpart(name, start, size);
++}
++#endif
+--- src-stock/common/cmd_ubi.c
++++ src-boot2/common/cmd_ubi.c
+@@ -715,3 +715,8 @@
+ 	" size: specified in bytes\n"
+ 	" type: s[tatic] or d[ynamic] (default=dynamic)"
+ );
++
++#ifdef CONFIG_BE85_BOOT2
++int be85_ubi_mkvol(char *name, int64_t size, int dynamic) { return ubi_create_vol(name, size, dynamic); }
++int be85_ubi_rmvol(char *name) { return ubi_remove_vol(name); }
++#endif
+--- src-stock/common/console.c
++++ src-boot2/common/console.c
+@@ -17,6 +17,10 @@
+ #include <exports.h>
+ #include <environment.h>
+ 
++#ifdef CONFIG_BE85_BOOT2
++#include "../failsafe/be85_web.h"
++#endif
++
+ DECLARE_GLOBAL_DATA_PTR;
+ 
+ static int on_console(const char *name, const char *value, enum env_op op,
+@@ -498,6 +502,11 @@
+ 		return;
+ #endif
+ 
++#ifdef CONFIG_BE85_BOOT2
++	if (be85_log(&c, 1))
++		return;
++#endif
++
+ 	if (!gd->have_console)
+ 		return pre_console_putc(c);
+ 
+@@ -545,6 +554,11 @@
+ 		return;
+ #endif
+ 
++#ifdef CONFIG_BE85_BOOT2
++	if (be85_log(s, strlen(s)))
++		return;
++#endif
++
+ 	if (!gd->have_console)
+ 		return pre_console_puts(s);
+ 
+@@ -589,6 +603,10 @@
+ static int ctrlc_was_pressed = 0;
+ int ctrlc(void)
+ {
++#ifdef CONFIG_BE85_BOOT2
++	if (be85_web_ctrlc())
++		return 1;
++#endif
+ #ifndef CONFIG_SANDBOX
+ 	if (!ctrlc_disabled && gd->have_console) {
+ 		if (tstc()) {
+--- src-stock/common/main.c
++++ src-boot2/common/main.c
+@@ -15,6 +15,7 @@
+ 
+ extern void board_led_init(void);
+ extern void board_fan_init(void);
++extern void be85_guard_init(void);
+ 
+ DECLARE_GLOBAL_DATA_PTR;
+ 
+@@ -83,7 +84,11 @@
+ #endif /* CONFIG_UPDATE_TFTP */
+ 
+ 	board_led_init();
++#ifdef CONFIG_BE85_BOOT2
++	be85_guard_init();
++#else
+ 	board_secure_binary_init();
++#endif
+ 	board_fan_init();
+ 
+ 	s = bootdelay_process();
+--- src-stock/net/net.c
++++ src-boot2/net/net.c
+@@ -108,6 +108,9 @@
+ #include "sntp.h"
+ #endif
+ 
++#ifdef CONFIG_BE85_BOOT2
++#include "../failsafe/be85_web.h"
++#endif
+ #if defined(CONFIG_UIP_HTTPD)
+ 
+ #include <../lib/uip/uip.h>
+@@ -413,6 +416,13 @@
+ {
+ 	int ret = -EINVAL;
+ 
++#ifdef CONFIG_BE85_BOOT2
++	if (be85_web_running) {
++		puts("the recovery page is using the network\n");
++		return -EBUSY;
++	}
++#endif
++
+ 	net_restarted = 0;
+ 	net_dev_exists = 0;
+ 	net_try_count = 1;
+@@ -1064,6 +1074,10 @@
+ 
+ 	debug_cond(DEBUG_NET_PKT, "packet received\n");
+ 
++#ifdef CONFIG_BE85_BOOT2
++	if (be85_web_rx(in_packet, len))
++		return;
++#endif
+ #if defined(CONFIG_UIP_HTTPD)
+ 	if (g_web_start) {
+ 		NetReceiveHttpd(in_packet, len);
+--- src-stock/drivers/net/ipq9574/ipq9574_edma.c
++++ src-boot2/drivers/net/ipq9574/ipq9574_edma.c
+@@ -73,6 +73,10 @@
+ extern void ipq_qca8084_switch_hw_reset(int gpio);
+ #endif /* CONFIG_QCA8084_SWT_MODE */
+ 
++#ifdef CONFIG_BE85_BOOT2
++int be85_port_speed[IPQ9574_PHY_MAX];	/* Mbit/s, 0 = no link */
++#endif
++
+ static int tftp_acl_our_port;
+ static int qca8084_swt_enb = 0;
+ 
+@@ -1024,6 +1028,12 @@
+ 			phy_get_ops->phy_get_duplex(priv->mac_unit, phy_addr, &duplex);
+ 		}
+ 
++#ifdef CONFIG_BE85_BOOT2
++		/* set the port up again when the cable comes back, like after power-on */
++		be85_port_speed[i] = status ? 0 : curr_speed[i];
++		if (status)
++			old_speed[i] = FAL_SPEED_BUTT;
++#endif
+ 		if (status == 0) {
+ 			linkup++;
+ 			if (old_speed[i] == curr_speed[i]) {
+@@ -1311,6 +1321,18 @@
+ 	return 0;
+ }
+ 
++#ifdef CONFIG_BE85_BOOT2
++/* after ipq_eth_cleanup() of newer QSDK versions */
++void be85_eth_stop(void)
++{
++	if (!ipq9574_edma_hw_addr)
++		return;
++	ipq9574_edma_disable_intr(NULL);
++	ipq9574_edma_disable_rings(NULL);
++	ipq9574_edma_reg_write(IPQ9574_EDMA_REG_PORT_CTRL, 0);
++}
++#endif
++
+ static int ipq9574_edma_wr_macaddr(struct eth_device *dev)
+ {
+ 	return 0;
+--- src-stock/board/qca/arm/ipq9574/be85_boot2.c
++++ src-boot2/board/qca/arm/ipq9574/be85_boot2.c
+@@ -0,0 +1,981 @@
++/*
++ * Second stage bootloader for the TP-Link Deco BE85 V2 (IPQ9574).
++ *
++ * The stock U-Boot loads this program from the UBI volume "kernel" of a firmware slot and jumps to it like
++ * to a kernel.  Everything that decides what is booted and what is written to flash is in this file.
++ *
++ * System slot (48 MiB UBI):  kernel     this program (FIT, the name is fixed by the stock U-Boot)
++ *                            linux      FIT with the kernel and the BE85 device tree (static)
++ *                            ubi_rootfs squashfs, xz.  Not "rootfs": the kernel would create a ubiblock device for a
++ *                                       volume of that name and root=mtd:rootfs then fails with ENOENT
++ *                            ubootenv, ubootenv2   settings, two copies, fw_printenv compatible
++ *                            rootfs_data           writable overlay, only while the other slot holds stock
++ * Other slot, "dual" layout:   untouched stock firmware (volumes kernel, ubi_rootfs)
++ * Other slot, "merged" layout: UBI with one volume rootfs_data
++ *
++ * The layout is always read from the flash content, never from a setting.  Only the two slots can be written:
++ * be85_guard_init() rejects every other erase or program, whatever command asks for it.
++ *
++ * SPDX-License-Identifier:	GPL-2.0+
++ */
++#include <common.h>
++#include <command.h>
++#include <console.h>
++#include <errno.h>
++#include <fdt_support.h>
++#include <image.h>
++#include <libfdt.h>
++#include <nand.h>
++#include <net.h>
++#include <ubi_uboot.h>
++#include <asm/io.h>
++#include <asm/arch-qca-common/gpio.h>
++#include <asm/arch-qca-common/smem.h>
++#include "../../../../drivers/mtd/ubi/ubi.h"
++#include "../../../../failsafe/be85_web.h"
++#undef crc32			/* ubi_uboot.h redirects it to the UBI variant without the final inversion */
++extern uint32_t crc32(uint32_t, const unsigned char *, uint);
++
++DECLARE_GLOBAL_DATA_PTR;
++
++#define WPS_GPIO	43
++#define FIT_ADDR	0x50000000	/* same load address as the stock U-Boot */
++#define CHECK_ADDR	0x58000000	/* read back after a write */
++#define FIT_CONFIG	"config@BE85_2_0_0"
++#define BOARD_COMPAT	"tplink,deco-be85-v2"
++#define STORE_SIZE	0x4000
++#define STORE_DATA	(STORE_SIZE - 5)
++#define BOOTLIMIT	3
++#define RECOVERY_IDLE	(10 * 60 * 1000)	/* ms, then the recovery page gives up and the unit starts again */
++#define HEADROOM	48		/* blocks kept free beside an overlay in the system slot, so that updates can grow (6 MiB) */
++#define MIN_OVERLAY	17		/* smallest volume UBIFS accepts here */
++#define WIPE_PROP	"be85,wipe-overlay"	/* in the package: the user agreed to lose the overlay */
++#define SQFS_MAGIC	0x73717368
++#define SQFS_XZ		4
++
++extern u32 be85_entry_r2;
++extern int ubi_volume_write(char *volume, void *buf, size_t size);
++extern int ubi_volume_read(char *volume, char *buf, size_t size);
++extern int ubi_part(char *part_name, const char *vid_header_offset);
++extern int be85_ubi_mkvol(char *name, int64_t size, int dynamic);
++extern int be85_ubi_rmvol(char *name);
++extern void aquantia_phy_reset_init_done(void);
++extern int LED_R_GPIO, LED_G_GPIO, LED_B_GPIO, R_GPIO_ON, G_GPIO_ON, B_GPIO_ON,
++	R_GPIO_OFF, G_GPIO_OFF, B_GPIO_OFF;
++
++enum { OTHER_NONE, OTHER_STOCK, OTHER_OVERLAY };
++enum { FT_STOCK, FT_CUSTOM };
++
++static int own_slot = -1, cur_slot = -1, other_kind, store_ok, ft_profile = FT_STOCK;
++static char store[STORE_DATA];		/* key=value\0...\0\0 */
++static u8 store_flag;
++static int store_copy = -1;		/* copy the current settings came from */
++
++/* the compiler flags inherited from the stock tree need these, the stock versions live in cmd_bootqca.c, which is not built here */
++unsigned long __stack_chk_guard = 0x0be85b02;
++void __stack_chk_fail(void)
++{
++	panic("be85: stack overflow, caller %p\n", __builtin_return_address(0));
++}
++
++/* ---------------------------------------------------------------- flash write guard */
++static int (*orig_read)(struct mtd_info *, loff_t, size_t, size_t *, u_char *);
++static int (*orig_erase)(struct mtd_info *, struct erase_info *);
++static int (*orig_write)(struct mtd_info *, loff_t, size_t, size_t *, const u_char *);
++static int (*orig_write_oob)(struct mtd_info *, loff_t, struct mtd_oob_ops *);
++static int (*orig_markbad)(struct mtd_info *, loff_t);
++
++static int guard_ok(loff_t off, u64 len)
++{
++	int i;
++
++	for (i = 0; i < 2; i++) {
++		qca_part_entry_t *p = &qca_smem_flash_info.rootfs[i];
++
++		if (off >= p->offset && off + len <= p->offset + p->size)
++			return 1;
++	}
++	printf("be85: BLOCKED flash write at 0x%llx, 0x%llx bytes: outside the firmware slots\n", off, len);
++	return 0;
++}
++/* reading is not restricted, but long reads must not starve the web page */
++static int guard_read(struct mtd_info *m, loff_t from, size_t len, size_t *ret, u_char *buf)
++{
++	be85_web_yield();
++	return orig_read(m, from, len, ret, buf);
++}
++static int guard_erase(struct mtd_info *m, struct erase_info *e)
++{
++	be85_web_yield();
++	if (!guard_ok(e->addr, e->len)) {
++		e->state = MTD_ERASE_FAILED;
++		return -EPERM;
++	}
++	return orig_erase(m, e);
++}
++static int guard_write(struct mtd_info *m, loff_t to, size_t len, size_t *ret, const u_char *buf)
++{
++	be85_web_yield();
++	if (!guard_ok(to, len))
++		return -EPERM;
++	be85_progress(len, 0);
++	return orig_write(m, to, len, ret, buf);
++}
++static int guard_write_oob(struct mtd_info *m, loff_t to, struct mtd_oob_ops *ops)
++{
++	return guard_ok(to, ops->len ? ops->len : 1) ? orig_write_oob(m, to, ops) : -EPERM;
++}
++static int guard_markbad(struct mtd_info *m, loff_t off)
++{
++	return guard_ok(off, m->erasesize) ? orig_markbad(m, off) : -EPERM;
++}
++void be85_guard_init(void)
++{
++	struct mtd_info *m = &nand_info[0];
++
++	if (orig_erase || !m->_erase)
++		return;
++	orig_read = m->_read;
++	orig_erase = m->_erase;
++	orig_write = m->_write;
++	orig_write_oob = m->_write_oob;
++	orig_markbad = m->_block_markbad;
++	m->_read = guard_read;
++	m->_erase = guard_erase;
++	m->_write = guard_write;
++	m->_write_oob = guard_write_oob;
++	m->_block_markbad = guard_markbad;
++}
++
++/* ---------------------------------------------------------------- LED and button */
++void be85_led(int r, int g, int b)
++{
++	gpio_set_value(LED_R_GPIO, r ? R_GPIO_ON : R_GPIO_OFF);
++	gpio_set_value(LED_G_GPIO, g ? G_GPIO_ON : G_GPIO_OFF);
++	gpio_set_value(LED_B_GPIO, b ? B_GPIO_ON : B_GPIO_OFF);
++}
++static int wps_pressed(void)
++{
++	return !(readl(GPIO_IN_OUT_ADDR(WPS_GPIO)) & 1);
++}
++
++/* ---------------------------------------------------------------- UBI helpers */
++static int slot_is_ubi(int slot)
++{
++	/* never let UBI attach an erased or foreign slot: it would format it */
++	qca_part_entry_t *p = &qca_smem_flash_info.rootfs[slot];
++	struct mtd_info *m = &nand_info[0];
++	static u8 pg[2048] __aligned(ARCH_DMA_MINALIGN);
++	loff_t o;
++	size_t n;
++	int hits = 0;
++
++	for (o = p->offset; o < p->offset + p->size; o += m->erasesize) {
++		if (mtd_block_isbad(m, o))
++			continue;
++		n = sizeof(pg);
++		if (!nand_read(m, o, &n, pg) && !memcmp(pg, "UBI#", 4))
++			hits++;
++	}
++	return hits;
++}
++static int attach(int slot, int force)
++{
++	char s[96];
++	qca_part_entry_t *p = &qca_smem_flash_info.rootfs[slot];
++
++	if (cur_slot == slot && !force)
++		return 0;
++	cur_slot = -1;
++	if (!force && !slot_is_ubi(slot)) {
++		printf("be85: slot %d has no UBI\n", slot);
++		return -ENODEV;
++	}
++	snprintf(s, sizeof(s), "mtdparts=nand0:0x%llx@0x%llx(slot%d)", p->size, p->offset, slot);
++	setenv("mtdids", "nand0=nand0");
++	setenv("mtdparts", s);
++	sprintf(s, "slot%d", slot);
++	if (ubi_part(s, NULL) || !ubi_devices[0])
++		return -EIO;
++	cur_slot = slot;
++	return 0;
++}
++static struct ubi_volume *vol(const char *name)
++{
++	struct ubi_device *u = ubi_devices[0];
++	int i;
++
++	for (i = 0; u && i < u->vtbl_slots; i++)
++		if (u->volumes[i] && !strcmp(u->volumes[i]->name, name))
++			return u->volumes[i];
++	return NULL;
++}
++static int vol_good(const char *name)
++{
++	struct ubi_volume *v = vol(name);
++
++	return v && !v->upd_marker && !v->corrupted;
++}
++static int lebs(size_t n)
++{
++	return DIV_ROUND_UP(n, ubi_devices[0]->leb_size);
++}
++
++/* ---------------------------------------------------------------- settings: [crc32 | flags | key=value\0...] in two volumes */
++static char *store_find(const char *k)
++{
++	char *p;
++	int n = strlen(k);
++
++	for (p = store; *p; p += strlen(p) + 1)
++		if (!strncmp(p, k, n) && p[n] == '=')
++			return p;
++	return NULL;
++}
++static const char *store_get(const char *k)
++{
++	char *p = store_find(k);
++
++	return p ? p + strlen(k) + 1 : NULL;
++}
++static int store_num(const char *k, int def)
++{
++	const char *v = store_get(k);
++
++	return v ? simple_strtol(v, NULL, 10) : def;
++}
++static void store_set(const char *k, const char *v)
++{
++	char *p = store_find(k), *e;
++	int n;
++
++	for (e = store; *e; e += strlen(e) + 1)
++		;
++	if (p) {
++		n = strlen(p) + 1;
++		memmove(p, p + n, e + 1 - (p + n));
++		e -= n;
++	}
++	if (v && e + strlen(k) + strlen(v) + 3 < store + sizeof(store)) {
++		e += sprintf(e, "%s=%s", k, v) + 1;
++		*e = 0;
++	}
++}
++static void store_load(void)
++{
++	static u8 b[2][STORE_SIZE] __aligned(ARCH_DMA_MINALIGN);
++	char *n[2] = { "ubootenv", "ubootenv2" };
++	int i, ok[2] = { 0, 0 };
++
++	memset(store, 0, sizeof(store));
++	store_copy = -1;
++	store_flag = 0;
++	store_ok = 0;
++	if (attach(own_slot, 0))
++		return;
++	store_ok = vol("ubootenv") && vol("ubootenv2");
++	for (i = 0; i < 2; i++)
++		ok[i] = vol_good(n[i]) && !ubi_volume_read(n[i], (char *)b[i], STORE_SIZE) &&
++			crc32(0, b[i] + 5, STORE_DATA) == *(u32 *)b[i];
++	if (ok[0] && ok[1])
++		i = (u8)(b[1][4] - b[0][4]) == 1;	/* the newer one, with wrap-around */
++	else if (ok[0] || ok[1])
++		i = ok[1];
++	else {
++		printf("be85: no valid settings, using defaults\n");
++		return;
++	}
++	memcpy(store, b[i] + 5, STORE_DATA);
++	store[STORE_DATA - 1] = store[STORE_DATA - 2] = 0;
++	store_flag = b[i][4];
++	store_copy = i;
++}
++static int store_save(void)
++{
++	static u8 b[STORE_SIZE] __aligned(ARCH_DMA_MINALIGN);
++	int i = store_copy == 0;			/* write the older copy */
++
++	if (!store_ok || attach(own_slot, 0))
++		return -1;
++	memcpy(b + 5, store, STORE_DATA);
++	b[4] = store_flag + 1;
++	*(u32 *)b = crc32(0, b + 5, STORE_DATA);
++	if (ubi_volume_write(i ? "ubootenv2" : "ubootenv", b, STORE_SIZE)) {
++		printf("be85: cannot save settings\n");
++		return -1;
++	}
++	store_flag++;
++	store_copy = i;
++	return 0;
++}
++
++/* ---------------------------------------------------------------- what is on the flash */
++static void find_own_slot(void)
++{
++	void *fdt = (void *)be85_entry_r2;
++	const char *a = NULL;
++	int o, i;
++
++	if (own_slot >= 0)
++		return;
++	if (be85_entry_r2 >= CONFIG_SYS_SDRAM_BASE && be85_entry_r2 < CONFIG_SYS_TEXT_BASE &&
++	    !(be85_entry_r2 & 3) && !fdt_check_header(fdt)) {
++		o = fdt_path_offset(fdt, "/chosen");
++		a = o < 0 ? NULL : fdt_getprop(fdt, o, "bootargs", NULL);
++	}
++	if (a && strstr(a, "ubi.mtd=rootfs_1"))
++		own_slot = 1;
++	else if (a && strstr(a, "ubi.mtd=rootfs"))
++		own_slot = 0;
++	if (own_slot >= 0) {
++		printf("be85: started by the stock U-Boot from slot %d\n", own_slot);
++		return;
++	}
++	for (i = 0; i < 2; i++)
++		if (!attach(i, 0) && vol("ubootenv")) {
++			own_slot = i;
++			printf("be85: no boot arguments, system slot found by content: %d\n", i);
++			return;
++		}
++	own_slot = 1;
++	printf("be85: no system slot found, assuming %d\n", own_slot);
++}
++static void look_at_other(void)
++{
++	other_kind = OTHER_NONE;
++	if (attach(!own_slot, 0))
++		return;
++	if (vol_good("rootfs_data"))
++		other_kind = OTHER_OVERLAY;
++	else if (vol_good("kernel") && vol_good("ubi_rootfs") && !vol("linux"))
++		other_kind = OTHER_STOCK;
++}
++static int custom_good(void)
++{
++	return !attach(own_slot, 0) && vol_good("linux") && vol_good("ubi_rootfs");
++}
++
++/* Two volumes called rootfs_data would be ambiguous for Linux: the one from before the merge stays readable as
++ * rootfs_data_old until the next update.  Also called at boot, in case the power failed right before this step. */
++static int finish_merge(void)
++{
++	struct ubi_rename_entry r;
++	struct ubi_volume *v;
++	LIST_HEAD(l);
++	int n;
++
++	if (attach(own_slot, 0))
++		return -1;
++	v = vol("rootfs_data");
++	if (!v)
++		return 0;
++	memset(&r, 0, sizeof(r));
++	r.desc = ubi_open_volume(0, v->vol_id, UBI_READWRITE);
++	if (IS_ERR(r.desc))
++		return -1;
++	strcpy(r.new_name, "rootfs_data_old");
++	r.new_name_len = strlen(r.new_name);
++	list_add_tail(&r.list, &l);
++	n = ubi_vtbl_rename_volumes(ubi_devices[0], &l);
++	ubi_close_volume(r.desc);
++	return n ? -1 : attach(own_slot, 1);
++}
++
++/* ---------------------------------------------------------------- boot */
++static int boot_fit(char *volume, const char *args, int profile)
++{
++	char c[64];
++	const char *conf = FIT_CONFIG;
++
++	if (ubi_volume_read(volume, (char *)FIT_ADDR, 0))
++		return -EIO;
++	if (genimg_get_format((void *)FIT_ADDR) != IMAGE_FORMAT_FIT || !fit_check_format((void *)FIT_ADDR) ||
++	    fit_conf_get_node((void *)FIT_ADDR, conf) < 0) {
++		printf("be85: volume %s is not a BE85 V2 kernel FIT\n", volume);
++		return -EINVAL;
++	}
++	setenv("bootargs", args);
++	ft_profile = profile;
++	aquantia_phy_reset_init_done();			/* the stock U-Boot does this before every boot */
++	be85_eth_stop();
++	dcache_enable();
++	snprintf(c, sizeof(c), "bootm 0x%x#%s", FIT_ADDR, conf);
++	run_command(c, 0);
++	dcache_disable();
++	printf("be85: bootm returned\n");
++	return -EIO;
++}
++static int boot_stock(void)
++{
++	char a[128];
++
++	if (attach(!own_slot, 0) || other_kind != OTHER_STOCK)
++		return -ENODEV;
++	printf("be85: booting the stock firmware in slot %d\n", !own_slot);
++	sprintf(a, "ubi.mtd=%s root=mtd:ubi_rootfs rootfstype=squashfs rootwait test_mode=disable",
++		own_slot ? "rootfs" : "rootfs_1");
++	return boot_fit("kernel", a, FT_STOCK);
++}
++static int boot_custom(void)
++{
++	char a[512];
++	const char *x;
++	int merged;
++
++	look_at_other();
++	merged = other_kind == OTHER_OVERLAY;
++	if (merged && finish_merge())
++		printf("be85: cannot rename the old overlay\n");
++	if (!custom_good()) {
++		printf("be85: no usable system in slot %d\n", own_slot);
++		return -ENODEV;
++	}
++	x = store_get("bootargs_extra");
++	if (x && strstr(x, "ubi_expansion"))		/* makes the stock kernel resize and erase partitions */
++		x = NULL;
++	/* without test_mode=enable the serial driver of this kernel throws away everything typed on the console */
++	snprintf(a, sizeof(a), "ubi.mtd=system%s root=mtd:ubi_rootfs rootfstype=squashfs rootwait test_mode=enable be85.layout=%s be85.slot=%d%s%s",
++		 merged ? " ubi.mtd=overlay" : "", merged ? "merged" : "dual", own_slot, x ? " " : "", x ? x : "");
++	printf("be85: booting the system in slot %d, %s layout\n", own_slot, merged ? "merged" : "dual");
++	return boot_fit("linux", a, FT_CUSTOM);
++}
++
++/* called at the end of ft_board_setup(), after the partitions of the SMEM table were added */
++void be85_ft_fixup(void *blob)
++{
++	/* 0:APPSBLENV stays read-only as well: the slot is chosen in the boot loader, never from the running system */
++	static const char *const rw[] = { "runtime_data", NULL };
++	int nand, n, i;
++	const char *l;
++
++	if (ft_profile != FT_CUSTOM)
++		return;
++	nand = fdt_node_offset_by_compatible(blob, -1, "qcom,ipq9574-nand");
++	nand = nand < 0 ? nand : fdt_subnode_offset(blob, nand, "nand@0");
++	if (nand < 0) {
++		printf("be85: no NAND node in the device tree\n");
++		return;
++	}
++	for (n = fdt_first_subnode(blob, nand); n >= 0; n = fdt_next_subnode(blob, n)) {
++		l = fdt_getprop(blob, n, "label", NULL);
++		if (!l)
++			continue;
++		if (!strcmp(l, own_slot ? "rootfs_1" : "rootfs")) {
++			fdt_setprop_string(blob, n, "label", "system");
++			continue;
++		}
++		if (!strcmp(l, own_slot ? "rootfs" : "rootfs_1")) {
++			if (other_kind == OTHER_OVERLAY) {
++				fdt_setprop_string(blob, n, "label", "overlay");
++				continue;
++			}
++			fdt_setprop_string(blob, n, "label", "stock");
++			fdt_setprop(blob, n, "read-only", NULL, 0);
++			continue;
++		}
++		for (i = 0; rw[i] && strcmp(l, rw[i]); i++)
++			;
++		if (!rw[i])
++			fdt_setprop(blob, n, "read-only", NULL, 0);
++	}
++}
++
++/* ---------------------------------------------------------------- update package: FIT with linux, rootfs and optionally uboot2 */
++struct item { const char *img; char *vol, *tmp; const void *data; size_t len; int dynamic; };
++
++static int has_sha256(const void *fit, int image)
++{
++	const char *a;
++	int n;
++
++	for (n = fdt_first_subnode(fit, image); n >= 0; n = fdt_next_subnode(fit, n)) {
++		a = fdt_getprop(fit, n, "algo", NULL);
++		if (a && !strcmp(a, "sha256"))
++			return 1;
++	}
++	return 0;
++}
++static int pkg_item(const void *fit, struct item *it, int needed)
++{
++	int n, images = fdt_path_offset(fit, FIT_IMAGES_PATH);
++
++	it->data = NULL;
++	n = images < 0 ? images : fdt_subnode_offset(fit, images, it->img);
++	if (n < 0) {
++		if (needed)
++			printf("be85: package has no \"%s\" image\n", it->img);
++		return needed ? -1 : 0;
++	}
++	printf("be85: %s:", it->img);
++	if (!has_sha256(fit, n) || !fit_image_verify(fit, n) ||
++	    fit_image_get_data(fit, n, &it->data, &it->len) || !it->len) {
++		printf(" bad or missing sha256, refused\n");
++		it->data = NULL;
++		return -1;
++	}
++	printf(" %u bytes\n", (u32)it->len);
++	return 0;
++}
++static int is_be85_fit(const struct item *it)
++{
++	const void *f = it->data;
++
++	return !fdt_check_header(f) && fdt_totalsize(f) <= it->len && fit_check_format(f) && fit_conf_get_node(f, FIT_CONFIG) >= 0;
++}
++static int write_item(struct item *it, char *name)
++{
++	int r = be85_ubi_mkvol(name, it->len, it->dynamic);
++
++	if (!r)
++		r = ubi_volume_write(name, (void *)it->data, it->len);
++	if (!r)
++		r = ubi_volume_read(name, (char *)CHECK_ADDR, it->len);
++	if (!r && memcmp((void *)CHECK_ADDR, it->data, it->len)) {
++		printf("be85: %s: read back differs\n", name);
++		r = EIO;
++	}
++	be85_progress(it->len, 0);
++	return r;
++}
++/* one atomic change of the UBI volume table: old volumes go away, *_new take their names */
++static int commit(struct item *it, int n)
++{
++	struct ubi_rename_entry e[6];
++	struct ubi_volume *v;
++	LIST_HEAD(l);
++	int i, k = 0, r;
++
++	memset(e, 0, sizeof(e));
++	for (i = 0; i < n; i++) {
++		if (!it[i].data)
++			continue;
++		v = vol(it[i].vol);
++		if (v) {
++			e[k].remove = 1;
++			e[k].desc = ubi_open_volume(0, v->vol_id, UBI_READWRITE);
++			if (IS_ERR(e[k].desc))
++				return -EIO;
++			list_add_tail(&e[k++].list, &l);
++		}
++		e[k].desc = ubi_open_volume(0, vol(it[i].tmp)->vol_id, UBI_READWRITE);
++		if (IS_ERR(e[k].desc))
++			return -EIO;
++		strcpy(e[k].new_name, it[i].vol);
++		e[k].new_name_len = strlen(it[i].vol);
++		list_add_tail(&e[k++].list, &l);
++	}
++	r = ubi_vtbl_rename_volumes(ubi_devices[0], &l);
++	for (i = 0; i < k; i++)
++		ubi_close_volume(e[i].desc);
++	return r ? r : attach(own_slot, 1);		/* re-read; blocks of removed volumes are freed */
++}
++static void make_overlay(void)		/* dual layout: writable volume in the system slot */
++{
++	int n = ubi_devices[0]->avail_pebs;
++
++	if (vol("rootfs_data"))
++		return;
++	n = n >= HEADROOM + MIN_OVERLAY ? n - HEADROOM : MIN_OVERLAY;
++	if (n > ubi_devices[0]->avail_pebs ||
++	    be85_ubi_mkvol("rootfs_data", (int64_t)n * ubi_devices[0]->leb_size, 1))
++		printf("be85: no room for an overlay, changes will not survive a reboot\n");
++}
++static int format_slot(int slot)
++{
++	struct mtd_info *m = &nand_info[0];
++	qca_part_entry_t *p = &qca_smem_flash_info.rootfs[slot];
++	struct erase_info e;
++	loff_t o;
++
++	cur_slot = -1;
++	printf("be85: erasing slot %d\n", slot);
++	for (o = p->offset; o < p->offset + p->size; o += m->erasesize) {
++		if (mtd_block_isbad(m, o))
++			continue;
++		memset(&e, 0, sizeof(e));
++		e.mtd = m;
++		e.addr = o;
++		e.len = m->erasesize;
++		if (mtd_erase(m, &e))
++			printf("be85: cannot erase 0x%llx\n", o);
++	}
++	return attach(slot, 1);				/* UBI formats an erased slot while attaching */
++}
++static int new_overlay(void)		/* merged layout: the whole other slot */
++{
++	if (format_slot(!own_slot))
++		return -1;
++	return be85_ubi_mkvol("rootfs_data", (int64_t)ubi_devices[0]->avail_pebs * ubi_devices[0]->leb_size, 1);
++}
++static const struct item pkg_items[3] = {
++	{ "linux", "linux", "linux_new", NULL, 0, 0 },
++	{ "rootfs", "ubi_rootfs", "ubi_rootfs_new", NULL, 0, 1 },
++	{ "uboot2", "kernel", "kernel_new", NULL, 0, 0 },
++};
++static int pkg_check(const void *fit, size_t len, struct item *it)	/* does not touch the flash */
++{
++	const u8 *sq;
++	int o;
++
++	if (len < 64 || fdt_check_header(fit) || fdt_totalsize(fit) > len || !fit_check_format(fit)) {
++		printf("be85: not an update package or truncated\n");
++		return -EINVAL;
++	}
++	o = fdt_node_check_compatible(fit, 0, BOARD_COMPAT);
++	if (o) {
++		printf("be85: package is not for %s\n", BOARD_COMPAT);
++		return -EINVAL;
++	}
++	if (pkg_item(fit, &it[0], 1) || pkg_item(fit, &it[1], 1) || pkg_item(fit, &it[2], 0))
++		return -EINVAL;
++	sq = it[1].data;
++	if (it[1].len < 96 || le32_to_cpup((const __le32 *)sq) != SQFS_MAGIC || (sq[20] | sq[21] << 8) != SQFS_XZ ||
++	    le32_to_cpup((const __le32 *)(sq + 40)) > it[1].len) {
++		printf("be85: rootfs is not a complete squashfs with xz, the kernel supports nothing else\n");
++		return -EINVAL;
++	}
++	if (!is_be85_fit(&it[0]) || (it[2].data && !is_be85_fit(&it[2]))) {
++		printf("be85: linux or uboot2 is not a FIT with %s\n", FIT_CONFIG);
++		return -EINVAL;
++	}
++	return 0;
++}
++static int flash_package(const void *fit, size_t len)
++{
++	struct item it[3];
++	static char *const old[] = { "linux_old", "ubi_rootfs_old", "kernel_old" };
++	int i, need = 0, avail, wipe;
++
++	memcpy(it, pkg_items, sizeof(it));
++	i = pkg_check(fit, len, it);
++	if (i)
++		return i;
++	be85_led(1, 1, 0);
++	be85_progress(0, 2 * (it[0].len + it[1].len + (it[2].data ? it[2].len : 0)));	/* written, then read back */
++	find_own_slot();
++	look_at_other();
++	if (attach(own_slot, 0)) {
++		/* first installation from RAM: formatting is only acceptable when the package brings this program too */
++		if (!it[2].data) {
++			printf("be85: slot %d is not readable and the package has no uboot2\n", own_slot);
++			return -EIO;
++		}
++		if (format_slot(own_slot))
++			return -EIO;
++	}
++	for (i = 0; i < 3; i++)
++		if (vol(it[i].tmp))			/* left over from an interrupted update */
++			be85_ubi_rmvol(it[i].tmp);
++	for (i = 0; i < 3; i++)
++		if (vol(old[i]))			/* kept by an update from Linux until its first good start */
++			be85_ubi_rmvol(old[i]);
++	wipe = !!fdt_getprop(fit, 0, WIPE_PROP, NULL);
++	if (wipe && other_kind != OTHER_OVERLAY && vol("rootfs_data") && be85_ubi_rmvol("rootfs_data"))
++		return -EIO;
++	if (vol("rootfs_data_old")) {
++		/* no stock firmware to fall back to any more: an atomic update is worth more than this copy */
++		printf("be85: removing the overlay from before the merge to make room\n");
++		if (be85_ubi_rmvol("rootfs_data_old"))
++			return -EIO;
++	}
++	for (i = 0; i < 3; i++)
++		need += it[i].data ? lebs(it[i].len) : 0;
++	avail = ubi_devices[0]->avail_pebs;
++	if (need > avail) {
++		int freed = (vol("linux") ? vol("linux")->reserved_pebs : 0) + (vol("ubi_rootfs") ? vol("ubi_rootfs")->reserved_pebs : 0);
++
++		if (need > avail + freed) {
++			printf("be85: package needs %d blocks, only %d can be made free; nothing was changed\n", need, avail + freed);
++			if (vol("rootfs_data"))
++				printf("be85: a package built with \"wipe\" also uses the %d blocks of the overlay\n",
++				       vol("rootfs_data")->reserved_pebs);
++			return -ENOSPC;
++		}
++		printf("be85: not enough room for both versions, the old system is removed first\n");
++		if ((vol("linux") && be85_ubi_rmvol("linux")) || (vol("ubi_rootfs") && be85_ubi_rmvol("ubi_rootfs")))
++			return -EIO;
++	}
++	for (i = 0; i < 3; i++)
++		if (it[i].data && write_item(&it[i], it[i].tmp)) {
++			printf("be85: writing %s failed\n", it[i].vol);
++			return -EIO;
++		}
++	if (commit(it, 3))
++		return -EIO;
++	if (!vol("ubootenv"))
++		be85_ubi_mkvol("ubootenv", ubi_devices[0]->leb_size, 1);
++	if (!vol("ubootenv2"))
++		be85_ubi_mkvol("ubootenv2", ubi_devices[0]->leb_size, 1);
++	if (other_kind != OTHER_OVERLAY)
++		make_overlay();
++	store_load();
++	store_set("bootcount", NULL);
++	store_set("boot_target", NULL);
++	store_save();
++	if (wipe && other_kind == OTHER_OVERLAY)
++		new_overlay();
++	printf("be85: update complete\n");
++	return 0;
++}
++int nm_upgradeFirmware(char *buf, int size)		/* called by the web server with the uploaded file */
++{
++	int r = flash_package(buf, size);
++
++	be85_led(r != 0, r == 0, 0);
++	return r;
++}
++
++/* ---------------------------------------------------------------- for the web page */
++static int js(char *b, int n, int size, const char *s)		/* text without characters that need escaping */
++{
++	for (; *s && n < size - 8; s++)
++		if (*s >= ' ' && *s < 127)
++			b[n++] = *s == '"' || *s == '\\' ? '\'' : *s;
++	b[n] = 0;
++	return n;
++}
++int be85_pkg_describe(const void *fit, size_t len, char *b, int size)
++{
++	struct item it[3];
++	const char *d;
++	int i, n, r;
++
++	memcpy(it, pkg_items, sizeof(it));
++	r = pkg_check(fit, len, it);
++	if (r) {
++		snprintf(b, size, "{\"ok\":0,\"why\":\"package\"}");
++		return r;
++	}
++	d = fdt_getprop(fit, 0, FIT_DESC_PROP, NULL);
++	n = snprintf(b, size, "{\"ok\":1,\"wipe\":%d,\"name\":\"", !!fdt_getprop(fit, 0, WIPE_PROP, NULL));
++	n = js(b, n, size - 256, d ? d : "");
++	n += snprintf(b + n, size - n, "\",\"parts\":[");
++	for (i = 0; i < 3; i++)
++		if (it[i].data)
++			n += snprintf(b + n, size - n, "%s{\"name\":\"%s\",\"size\":%u}", i ? "," : "", it[i].img, (u32)it[i].len);
++	snprintf(b + n, size - n, "]}");
++	return 0;
++}
++int be85_info(char *b, int size)
++{
++	static const char *const kind[] = { "unknown", "stock", "overlay" };
++	const char *p;
++	int s, i, n, first;
++
++	find_own_slot();
++	look_at_other();
++	store_load();
++	n = snprintf(b, size, "{\"ok\":1,\"slot\":%d,\"other\":\"%s\",\"system\":%d,\"slots\":[", own_slot, kind[other_kind], custom_good());
++	for (s = 0; s < 2; s++) {
++		i = attach(s, 0);
++		n += snprintf(b + n, size - n, "%s{\"free\":%d,\"leb\":%d,\"volumes\":[", s ? "," : "", i ? -1 : ubi_devices[0]->avail_pebs,
++			      i ? 0 : ubi_devices[0]->leb_size);
++		for (first = 1, i = i ? UBI_MAX_VOLUMES : 0; i < UBI_MAX_VOLUMES && i < ubi_devices[0]->vtbl_slots && n < size - 1024; i++) {
++			struct ubi_volume *v = ubi_devices[0]->volumes[i];
++
++			if (!v)
++				continue;
++			n += snprintf(b + n, size - n, "%s{\"name\":\"", first ? "" : ",");
++			n = js(b, n, size, v->name);
++			n += snprintf(b + n, size - n, "\",\"blocks\":%d,\"damaged\":%d}", v->reserved_pebs, v->upd_marker || v->corrupted);
++			first = 0;
++		}
++		n += snprintf(b + n, size - n, "]}");
++	}
++	n += snprintf(b + n, size - n, "],\"settings\":[");
++	for (p = store, first = 1; *p && n < size - 512; p += strlen(p) + 1, first = 0) {
++		n += snprintf(b + n, size - n, "%s\"", first ? "" : ",");
++		n = js(b, n, size - 256, p);
++		n += snprintf(b + n, size - n, "\"");
++	}
++	snprintf(b + n, size - n, "]}");
++	return 0;
++}
++int be85_setting(const char *name, const char *value)
++{
++	const char *p;
++
++	for (p = name; *p; p++)
++		if ((*p < 'a' || *p > 'z') && *p != '_')
++			return -EINVAL;
++	if (p == name)
++		return -EINVAL;
++	find_own_slot();
++	store_load();
++	store_set(name, value);
++	return store_save();
++}
++int be85_factory_reset(void)
++{
++	find_own_slot();
++	look_at_other();
++	if (other_kind == OTHER_OVERLAY) {
++		if (!attach(own_slot, 0) && vol("rootfs_data_old"))
++			be85_ubi_rmvol("rootfs_data_old");
++		return new_overlay();
++	}
++	if (!custom_good() || (vol("rootfs_data") && be85_ubi_rmvol("rootfs_data")))
++		return -EIO;
++	make_overlay();
++	return 0;
++}
++
++/* ---------------------------------------------------------------- merge: the other slot becomes the overlay */
++static int merge(void)
++{
++	if (!custom_good()) {
++		printf("be85: no usable system in slot %d, not touching the other slot\n", own_slot);
++		return -1;
++	}
++	if (new_overlay())
++		return -1;
++	if (finish_merge())
++		return -1;
++	look_at_other();
++	printf("be85: merged, slot %d is now the overlay\n", !own_slot);
++	return other_kind == OTHER_OVERLAY ? 0 : -1;
++}
++
++/* ---------------------------------------------------------------- recovery and policy */
++static int recovery(const char *why, int retry)
++{
++	printf("be85: RECOVERY (%s)\nbe85: upload an update package at http://192.168.0.1, or press reset at power-on for the stock page\n", why);
++	be85_led(0, 0, 1);
++	if (!be85_web_running)
++		eth_initialize();
++	if (!be85_web_run(retry ? RECOVERY_IDLE : 0))
++		return CMD_RET_FAILURE;
++	printf("be85: nobody used the recovery page, starting again\n");
++	run_command("reset", 0);
++	return CMD_RET_FAILURE;
++}
++static int automatic(void)
++{
++	char once[16] = "", s[12];
++	const char *t;
++	int n, limit;
++
++	be85_led(0, 1, 1);
++	if (wps_pressed())
++		return recovery("WPS button held", 1);
++	find_own_slot();
++	look_at_other();
++	store_load();
++	printf("be85: slot %d is %s\n", !own_slot, other_kind == OTHER_STOCK ? "stock firmware" :
++	       other_kind == OTHER_OVERLAY ? "the overlay" : "empty or unknown");
++	t = store_get("boot_once");
++	if (t) {
++		strlcpy(once, t, sizeof(once));
++		store_set("boot_once", NULL);
++		store_save();
++	}
++	t = once[0] ? once : store_get("boot_target");
++	if (t && !strcmp(t, "recovery"))
++		return recovery("requested", 1);
++	if (!t || strcmp(t, "stock")) {
++		n = store_num("bootcount", 0);
++		limit = store_num("bootlimit", BOOTLIMIT);
++		if (custom_good() && limit > 0 && n >= limit) {
++			printf("be85: %d boots without confirmation\n", n);
++			store_set("bootcount", NULL);
++			store_save();
++			if (other_kind != OTHER_STOCK)
++				return recovery("system does not start", 1);
++		} else {
++			if (custom_good() && limit > 0) {
++				sprintf(s, "%d", n + 1);
++				store_set("bootcount", s);
++				store_save();
++			}
++			boot_custom();
++		}
++	}
++	boot_stock();
++	return recovery("nothing bootable", 1);
++}
++static void status(void)
++{
++	static const char *const k[] = { "empty or unknown", "stock firmware", "overlay (merged layout)" };
++	char *p;
++	int i, s;
++
++	find_own_slot();
++	look_at_other();
++	printf("system slot: %d\nother slot:  %s\n", own_slot, k[other_kind]);
++	for (s = 0; s < 2; s++) {
++		if (attach(s, 0))
++			continue;
++		printf("slot %d: %d free blocks\n", s, ubi_devices[0]->avail_pebs);
++		for (i = 0; i < ubi_devices[0]->vtbl_slots; i++) {
++			struct ubi_volume *v = ubi_devices[0]->volumes[i];
++
++			if (v)
++				printf("  %-16s %4d blocks %9lld bytes%s\n", v->name, v->reserved_pebs, v->used_bytes,
++				       v->upd_marker || v->corrupted ? "  DAMAGED" : "");
++		}
++	}
++	store_load();
++	for (p = store; *p; p += strlen(p) + 1)
++		printf("setting: %s\n", p);
++	printf("usable system: %s\n", custom_good() ? "yes" : "no");
++}
++static int do_be85(cmd_tbl_t *cmdtp, int flag, int argc, char *const argv[])
++{
++	const char *c = argc > 1 ? argv[1] : "";
++	int r;
++
++	if (!strcmp(c, "auto"))
++		return be85_web_running ? run_command("reset", 0) : automatic();
++	if (!strcmp(c, "status")) {
++		status();
++		return 0;
++	}
++	if (!strcmp(c, "recovery"))
++		return recovery("command", 0);
++	find_own_slot();
++	if (!strcmp(c, "boot") && argc == 3 && be85_web_running) {
++		/* the web page is served from inside this command: start with a clean network card */
++		if (be85_setting("boot_once", argv[2]))
++			return CMD_RET_FAILURE;
++		return run_command("reset", 0);
++	}
++	if (!strcmp(c, "boot") && argc == 3) {
++		if (!strcmp(argv[2], "stock"))
++			boot_stock();
++		else if (!strcmp(argv[2], "system")) {
++			store_load();
++			boot_custom();
++		} else
++			return CMD_RET_USAGE;
++		return CMD_RET_FAILURE;
++	}
++	if (!strcmp(c, "flash") && argc == 4) {
++		r = flash_package((void *)simple_strtoul(argv[2], NULL, 16), simple_strtoul(argv[3], NULL, 16));
++		return r ? CMD_RET_FAILURE : 0;
++	}
++	if (!strcmp(c, "set") && (argc == 3 || argc == 4)) {
++		store_load();
++		store_set(argv[2], argc == 4 ? argv[3] : NULL);
++		return store_save() ? CMD_RET_FAILURE : 0;
++	}
++	if (!strcmp(c, "wipe")) {			/* factory reset */
++		return be85_factory_reset() ? CMD_RET_FAILURE : 0;
++	}
++	if (!strcmp(c, "merge")) {
++		if (argc != 3 || strcmp(argv[2], "erase-stock-firmware")) {
++			printf("This erases slot %d. Type: be85 merge erase-stock-firmware\n", !own_slot);
++			return CMD_RET_FAILURE;
++		}
++		return merge() ? CMD_RET_FAILURE : 0;
++	}
++	return CMD_RET_USAGE;
++}
++U_BOOT_CMD(be85, 4, 0, do_be85, "Deco BE85 second stage",
++	   "status                    - show slots, volumes and settings\n"
++	   "be85 auto                      - what happens at power-on\n"
++	   "be85 boot system|stock         - boot now\n"
++	   "be85 flash <addr> <size>       - install an update package from memory (hex)\n"
++	   "be85 set <name> [value]        - change a saved setting (boot_target, boot_once, bootlimit, bootargs_extra)\n"
++	   "be85 wipe                      - factory reset: empty the overlay\n"
++	   "be85 merge erase-stock-firmware - turn the other slot into the overlay\n"
++	   "be85 recovery                  - web page on 192.168.0.1");
+--- src-stock/board/qca/arm/ipq9574/be85_entry.S
++++ src-boot2/board/qca/arm/ipq9574/be85_entry.S
+@@ -0,0 +1,17 @@
++/*
++ * BE85 second stage: keep the device tree pointer that the stock U-Boot hands over in r2.
++ * SPDX-License-Identifier:	GPL-2.0+
++ */
++#include <linux/linkage.h>
++
++ENTRY(save_boot_params)
++	ldr	r12, =be85_entry_r2
++	str	r2, [r12]
++	b	save_boot_params_ret
++ENDPROC(save_boot_params)
++
++	.data
++	.align	2
++	.globl	be85_entry_r2
++be85_entry_r2:
++	.word	0xffffffff
+--- src-stock/configs/be85_boot2_defconfig
++++ src-boot2/configs/be85_boot2_defconfig
+@@ -0,0 +1,330 @@
++CONFIG_ARM=y
++CONFIG_HAS_VBAR=y
++CONFIG_CPU_V7=y
++CONFIG_ARCH_IPQ9574=y
++CONFIG_SYS_MALLOC_F_LEN=0x400
++CONFIG_SYS_MALLOC_F=y
++CONFIG_DM_SERIAL=y
++CONFIG_DEFAULT_DEVICE_TREE=""
++CONFIG_LOCALVERSION="-be85-boot2"
++CONFIG_LOCALVERSION_AUTO=y
++CONFIG_CC_OPTIMIZE_FOR_SIZE=y
++CONFIG_EXPERT=y
++CONFIG_SYS_MALLOC_CLEAR_ON_INIT=y
++CONFIG_FIT=y
++CONFIG_FIT_VERBOSE=y
++# CONFIG_FIT_SIGNATURE is not set
++CONFIG_SYS_EXTRA_OPTIONS="BE85_BOOT2"
++CONFIG_SYS_PROMPT="be85-boot2# "
++
++#
++# Commands
++#
++
++#
++# Info commands
++#
++CONFIG_CMD_BDI=y
++CONFIG_CMD_CONSOLE=y
++
++#
++# Boot commands
++#
++# CONFIG_CMD_BOOTD is not set
++CONFIG_CMD_BOOTM=y
++CONFIG_CMD_GO=y
++# CONFIG_CMD_RUN is not set
++# CONFIG_CMD_IMI is not set
++# CONFIG_CMD_IMLS is not set
++# CONFIG_CMD_XIMG is not set
++
++#
++# Environment commands
++#
++CONFIG_CMD_EXPORTENV=y
++CONFIG_CMD_IMPORTENV=y
++CONFIG_CMD_EDITENV=y
++# CONFIG_CMD_SAVEENV is not set
++CONFIG_CMD_ENV_EXISTS=y
++
++#
++# Memory commands
++#
++CONFIG_CMD_MEMORY=y
++CONFIG_CMD_CRC32=y
++# CONFIG_LOOPW is not set
++# CONFIG_CMD_MEMTEST is not set
++# CONFIG_CMD_MX_CYCLIC is not set
++# CONFIG_CMD_MEMINFO is not set
++
++#
++# Device access commands
++#
++CONFIG_CMD_DM=y
++# CONFIG_CMD_DEMO is not set
++CONFIG_CMD_LOADB=y
++CONFIG_CMD_LOADS=y
++CONFIG_CMD_FLASH=y
++# CONFIG_CMD_NAND is not set
++# CONFIG_CMD_SF is not set
++# CONFIG_CMD_SPI is not set
++# CONFIG_CMD_I2C is not set
++# CONFIG_CMD_USB is not set
++CONFIG_CMD_FPGA=y
++
++#
++# Shell scripting commands
++#
++CONFIG_CMD_ECHO=y
++CONFIG_CMD_ITEST=y
++CONFIG_CMD_SOURCE=y
++CONFIG_CMD_SETEXPR=y
++
++#
++# Network commands
++#
++CONFIG_CMD_NET=y
++# CONFIG_CMD_TFTPPUT is not set
++# CONFIG_CMD_TFTPSRV is not set
++# CONFIG_CMD_RARP is not set
++# CONFIG_CMD_DHCP is not set
++CONFIG_CMD_NFS=y
++# CONFIG_CMD_PING is not set
++# CONFIG_CMD_CDP is not set
++# CONFIG_CMD_SNTP is not set
++# CONFIG_CMD_DNS is not set
++# CONFIG_CMD_LINK_LOCAL is not set
++
++#
++# Network PHY
++#
++# CONFIG_QCA8075_PHY is not set
++CONFIG_IPQ9574_QCA_AQUANTIA_PHY=y
++# CONFIG_QCA8033_PHY is not set
++CONFIG_QCA8081_PHY=y
++CONFIG_QCA8084_PHY=y
++CONFIG_QCA8084_PHY_MODE=y
++CONFIG_QCA8084_SWT_MODE=y
++CONFIG_IPQ9574_QCA8075_PHY=y
++
++#
++# Misc commands
++#
++# CONFIG_CMD_TIME is not set
++CONFIG_CMD_MISC=y
++CONFIG_CMD_PART=y
++CONFIG_PARTITION_UUIDS=y
++# CONFIG_CMD_TIMER is not set
++
++#
++# Boot timing
++#
++# CONFIG_BOOTSTAGE is not set
++CONFIG_BOOTSTAGE_USER_COUNT=20
++CONFIG_BOOTSTAGE_STASH_ADDR=0
++CONFIG_BOOTSTAGE_STASH_SIZE=4096
++
++#
++# Power commands
++#
++
++#
++# Security commands
++#
++CONFIG_SUPPORT_OF_CONTROL=y
++
++#
++# Device Tree Control
++#
++CONFIG_OF_CONTROL=y
++CONFIG_OF_BOARD_FIXUP=y
++CONFIG_OF_SEPARATE=y
++# CONFIG_OF_EMBED is not set
++CONFIG_NET=y
++# CONFIG_NET_RANDOM_ETHADDR is not set
++# CONFIG_NETCONSOLE is not set
++
++#
++# Device Drivers
++#
++
++#
++# Generic Driver Options
++#
++CONFIG_DM=y
++CONFIG_DM_WARN=y
++CONFIG_DM_DEVICE_REMOVE=y
++CONFIG_DM_STDIO=y
++CONFIG_DM_SEQ_ALIAS=y
++# CONFIG_REGMAP is not set
++# CONFIG_DEVRES is not set
++CONFIG_SIMPLE_BUS=y
++# CONFIG_CLK is not set
++# CONFIG_CPU is not set
++
++#
++# Hardware crypto devices
++#
++# CONFIG_FSL_CAAM is not set
++
++#
++# Demo for driver model
++#
++# CONFIG_DM_DEMO is not set
++
++#
++# DFU support
++#
++# CONFIG_DFU_TFTP is not set
++
++#
++# GPIO Support
++#
++# CONFIG_LPC32XX_GPIO is not set
++# CONFIG_VYBRID_GPIO is not set
++
++#
++# I2C support
++#
++# CONFIG_DM_I2C_COMPAT is not set
++# CONFIG_CROS_EC_KEYB is not set
++
++#
++# LED Support
++#
++# CONFIG_LED is not set
++
++#
++# Multifunction device drivers
++#
++# CONFIG_CROS_EC is not set
++# CONFIG_FSL_SEC_MON is not set
++# CONFIG_PCA9551_LED is not set
++# CONFIG_RESET is not set
++
++#
++# MMC Host controller Support
++#
++# CONFIG_DM_MMC is not set
++
++#
++# NAND Device Support
++#
++# CONFIG_NAND_DENALI is not set
++# CONFIG_NAND_VF610_NFC is not set
++# CONFIG_NAND_PXA3XX is not set
++
++#
++# Generic NAND options
++#
++
++#
++# Serial NAND
++#
++CONFIG_QPIC_SERIAL=y
++
++#
++# SPI Flash Support
++#
++# CONFIG_SPI_FLASH is not set
++# CONFIG_DM_ETH is not set
++# CONFIG_PHYLIB is not set
++# CONFIG_NETDEVICES is not set
++
++#
++# PCI
++#
++# CONFIG_DM_PCI is not set
++# CONFIG_PCI_IPQ is not set
++
++#
++# Pin controllers
++#
++# CONFIG_PINCTRL is not set
++
++#
++# Power
++#
++# CONFIG_DM_PMIC is not set
++# CONFIG_DM_REGULATOR is not set
++# CONFIG_RAM is not set
++
++#
++# Real Time Clock
++#
++# CONFIG_DM_RTC is not set
++
++#
++# Serial drivers
++#
++CONFIG_REQUIRE_SERIAL_CONSOLE=y
++# CONFIG_DEBUG_UART is not set
++
++#
++# Sound support
++#
++# CONFIG_SOUND is not set
++
++#
++# SPI Support
++#
++# CONFIG_FSL_ESPI is not set
++# CONFIG_TI_QSPI is not set
++# CONFIG_DM_THERMAL is not set
++
++#
++# TPM support
++#
++
++#
++# USB support
++#
++# CONFIG_USB is not set
++
++#
++# Graphics support
++#
++# CONFIG_VIDEO_VESA is not set
++# CONFIG_VIDEO_LCD_ANX9804 is not set
++# CONFIG_VIDEO_LCD_SSD2828 is not set
++# CONFIG_DISPLAY_PORT is not set
++# CONFIG_VIDEO_TEGRA124 is not set
++# CONFIG_VIDEO_BRIDGE is not set
++# CONFIG_PHYS_TO_BUS is not set
++
++#
++# File systems
++#
++
++#
++# Library routines
++#
++# CONFIG_CC_OPTIMIZE_LIBS_FOR_SPEED is not set
++CONFIG_HAVE_PRIVATE_LIBGCC=y
++CONFIG_USE_PRIVATE_LIBGCC=y
++CONFIG_SYS_HZ=1000
++# CONFIG_SYS_VSNPRINTF is not set
++CONFIG_REGEX=y
++# CONFIG_LIB_RAND is not set
++# CONFIG_CMD_DHRYSTONE is not set
++# CONFIG_RSA is not set
++# CONFIG_TPM is not set
++
++#
++# Hashing Support
++#
++# CONFIG_SHA1 is not set
++# CONFIG_SHA256 is not set
++# CONFIG_SHA_HW_ACCEL is not set
++
++#
++# Compression Support
++#
++# CONFIG_LZ4 is not set
++CONFIG_LZMA=y
++# CONFIG_ERRNO_STR is not set
++# CONFIG_UNIT_TEST is not set
++
++CONFIG_SYS_THUMB_BUILD=y
++CONFIG_HAS_THUMB2=y
++# CONFIG_CMD_TEST_MODE is not set

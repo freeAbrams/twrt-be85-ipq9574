@@ -1,0 +1,31 @@
+#!/bin/sh
+# UBI volumes of the system slot
+#   volumes env       write /etc/fw_env.config for the settings of the second stage boot loader
+#   volumes cleanup   remove what an update left behind
+#   volumes dev NAME  print ubiX_Y of a volume
+#   volumes id [-]    identify the installed root file system (or the one on stdin) by its squashfs header, which holds the
+#                     size, the number of inodes and the build time; nothing and exit code 1 if it cannot be read
+vol() { local v; for v in /sys/class/ubi/ubi*_*; do [ "$(cat "$v/name" 2> /dev/null)" = "$1" ] && echo "${v##*/}" && return; done; return 1; }
+
+case "$1" in
+	env)
+		a="$(vol ubootenv)" && b="$(vol ubootenv2)" &&
+			printf '/dev/%s 0x0 0x4000 0x1f000 1\n/dev/%s 0x0 0x4000 0x1f000 1\n' "$a" "$b" > /var/run/fw_env.config
+	;;
+	cleanup)
+		for n in linux_old ubi_rootfs_old kernel_old linux_new ubi_rootfs_new kernel_new; do
+			v="$(vol $n)" && ubirmvol "/dev/${v%_*}" -N $n
+		done
+	;;
+	dev) vol "$2";;
+	id)
+		if [ "$2" = - ]; then h="$(head -c 96 | hexdump -v -e '1/1 "%02x"')"; else
+			d="$(vol ubi_rootfs)" || exit 1
+			[ -c "/dev/$d" ] || mknod "/dev/$d" c $(tr : ' ' < "/sys/class/ubi/$d/dev")
+			h="$(head -c 96 "/dev/$d" | hexdump -v -e '1/1 "%02x"')"
+		fi
+		[ ${#h} = 192 ] || exit 1
+		set -- $(echo "$h" | md5sum)
+		echo "$1"
+	;;
+esac

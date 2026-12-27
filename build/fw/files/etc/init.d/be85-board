@@ -1,0 +1,48 @@
+#!/bin/sh /etc/rc.common
+# fans, 10G PHYs with the SFP+/RJ45 combo port, CPU governor.  Runs without anything else of the vendor firmware.
+START=11
+USE_PROCD=1
+
+fan() { [ -e /sys/devices/platform/soc/soc:fans/$1 ] && echo $2 > /sys/devices/platform/soc/soc:fans/$1; }
+
+boot() {
+	# same state as the stock firmware before its controller takes over
+	fan fan1 1; fan fan2 0; fan fan3 1
+	for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do [ -w "$g" ] && echo performance > "$g"; done
+	[ -w /sys/sfe/ppe_rfs_feature ] && echo 1 > /sys/sfe/ppe_rfs_feature
+	i=1
+	for irq in $(sed -n 's/^ *\([0-9]*\):.*edma_\(rxdesc\|txcmpl\).*/\1/p' /proc/interrupts); do
+		echo $i > /proc/irq/$irq/smp_affinity
+		i=$((i * 2)); [ $i -gt 8 ] && i=1
+	done
+	[ -w /proc/sys/net/edma/rps_num_cores ] && echo 4 > /proc/sys/net/edma/rps_num_cores
+	[ -f /etc/config/combo ] || printf "config combo 'config'\n\toption combo_medium 'copper'\n" > /etc/config/combo
+	if [ -e /sys/bus/platform/drivers/nss-ppe/soc:nss-ppe ]; then
+		# the slash is needed: kmodloader appends "*" to its argument.  The bridge manager must be there before br-lan is
+		# created, otherwise the packet engine refuses every flow (v4_create_fail_bridge_noexist) and the CPU forwards.
+		kmodloader /etc/be85/modules-ppe.d/
+	else
+		logger -s -t be85 "the packet engine (PPE) did not start, its modules stay unloaded" 2> /dev/kmsg
+	fi
+	# re-driver of the 10G port, values from the stock firmware
+	[ -c /dev/i2c-1 ] && for v in "0x04 0x20" "0x06 0x18" "0x0F 0x00" "0x16 0x00" "0x2D 0xAD" "0x11 0x80" "0x18 0x80"; do
+		i2cset -f -y 1 0x58 $v 2> /dev/null
+	done
+	touch /tmp/phyup_file
+	start "$@"
+}
+
+start_service() {
+	[ -e /sys/devices/platform/soc/soc:fans ] && {
+		procd_open_instance fan
+		procd_set_param command /usr/bin/main_fanctrl
+		procd_set_param respawn 60 5 0
+		procd_close_instance
+	}
+	[ -e /sys/bus/platform/drivers/nss-ppe/soc:nss-ppe ] && for phy in 0 8; do
+		procd_open_instance phy$phy
+		procd_set_param command /usr/sbin/load_phy_fw $phy
+		procd_set_param respawn 60 5 0
+		procd_close_instance
+	done
+}

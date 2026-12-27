@@ -1,0 +1,7 @@
+#!/bin/sh
+be85_sysinfo() {
+	mkdir -p /tmp/sysinfo
+	echo "TP-Link Deco BE85 V2" > /tmp/sysinfo/model
+	echo "tplink,deco-be85-v2" > /tmp/sysinfo/board_name
+}
+boot_hook_add preinit_main be85_sysinfo

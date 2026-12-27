@@ -1,0 +1,20 @@
+#!/bin/sh
+# Read the MAC address and the sales region from the factory partition.  It is read-only for Linux.
+be85_factory() {
+	local n dev d=/tmp/factory id
+
+	n="$(sed -n 's/^mtd\([0-9]*\): .*"factory_data"$/\1/p' /proc/mtd)"
+	[ -n "$n" ] || return
+	ubiattach -m "$n" -d 9 > /dev/null 2>&1
+	mkdir -p $d
+	mount -t ubifs -o ro ubi9:ubi_factory_data $d 2> /dev/null && {
+		[ "$(wc -c < $d/default-mac)" = 6 ] && hexdump -v -n 6 -e '5/1 "%02x:" 1/1 "%02x"' $d/default-mac > /tmp/sysinfo/be85_mac
+		[ -s /tmp/sysinfo/be85_mac ] && echo >> /tmp/sysinfo/be85_mac
+		id="$(sed -n 's/^special_id[:=]//p' $d/product-info | tr -dc 0-9A-Fa-f)"
+		[ -n "$id" ] && echo "$id" > /tmp/sysinfo/be85_special_id
+		umount $d
+	}
+	rmdir $d
+	ubidetach -d 9 > /dev/null 2>&1
+}
+boot_hook_add preinit_main be85_factory

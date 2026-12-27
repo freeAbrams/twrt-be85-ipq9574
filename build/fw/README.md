@@ -1,0 +1,45 @@
+# BE85 firmware: OpenWrt 23.05.5 userspace, stock kernel and driver
+
+`./build.sh` writes to `out/`:
+- `be85-openwrt.itb`: normal update package, for LuCI, `sysupgrade` and the recovery page. Leaves the boot loader alone.
+- `be85-install.itb`: the same with uboot2, for the first installation or to change uboot2.
+- `be85-slot.ubi`, `be85-trial.ubi`: whole system slot; the trial image starts once and then hands back to the stock firmware
+  (first installation without serial input, see `../boot2/README.md`).
+- `root.sqfs`: the root file system alone.
+
+The root file system must stay at or below 147 blocks (17.8 MiB), otherwise updates are no longer power-cut safe.
+
+- `files/` overlay on top of the packages. Main parts:
+  - `lib/netifd/wireless/mac80211.sh` drives the QCA Wi-Fi driver from the normal `/etc/config/wireless`, so LuCI works
+    as on any OpenWrt device. Extra options: `beamforming` (radio), `mlo_group` (interface).
+  - `etc/init.d/qca-wifi` loads the driver in the background; it stays off on the third unconfirmed start in a row.
+  - `etc/init.d/be85-confirm` tells the boot loader that a start was good. A new version is confirmed only after an answer
+    from the network (DHCP address or a confirmed neighbour); `/etc/be85-confirmed` then allows later starts without one.
+    The Wi-Fi driver stays off on the third unconfirmed start, so the first starts of a new version need a cable.
+  - `etc/config/be85` `region` JP or US: board data (power tables), regulatory database and country, used at boot.
+  - `lib/upgrade/platform.sh` atomic update from Linux. TP-Link images are refused: going back to stock is only possible
+    from the boot loader. `sysupgrade -F` does not skip the check of the package. `lib/preinit/79_be85_update` finishes an
+    update that lost power after the new system was in place but before its overlay was.
+- MAP-E / DS-Lite: `fleth` (github.com/makeding/luci-app-fleth, pinned in `pkg/prepare.sh`) with `pkg/fleth.patch`. The tunnel is made by
+  netifd and has no FMR rules, a tunnel with FMR would not be offloaded by the PPE. The interface must be in a firewall zone (`wan`).
+  Left out: `ipip6hp` (needs nftables) and `ipip6h`. It is a package of its own (`feed/luci-proto-fleth_*_all.ipk`), so a running unit
+  can get a new version with `opkg install` and `/etc/init.d/network restart`.
+- `pkg/` package list, local feed (`mkfeed.py`), vendor file list (`stock.py`), C parts (`build-c.sh`), LuCI patch,
+  Chinese strings (`po.zh`), downloads (`prepare.sh`), `data/` (made by `mkdata.sh`).
+- `trace/` checks the Wi-Fi handler without hardware. `oracle.sh <config>` replays the stock scripts with stub tools and
+  shows what they would do, `new.sh <config>` runs our handler under the real netifd, `matrix.py` compares both.
+  Known harmless differences: `ht_capab` on 6 GHz, and EHT160 on channel 136 (we use 80 MHz there).
+- `test/` runs the image. In the BE85 emulator (`build/emu`, stock kernel, no radios): `t_boot.py`, `t_upgrade.py`,
+  `t_upcut.py` (power cuts at the end of an update), `t_overlay.py` (what they leave behind), `t_confirm.py`, `t_install.py serial|stock`.
+  In a generic virtual machine with simulated radios and the real QCA hostapd: `t_wifi.py` (clients join), and with
+  `t_wifi.py --keep` running, `luci.sh` (browser: BE mode, MLO, beamforming, region).
+
+Driver notes: transmit power is given in dBm (not mBm), only `fixed` works, 0 means default. It is an upper limit; the
+board data of the region always applies.
+
+Traps found while testing:
+- The serial driver of this kernel drops all input unless the command line has `test_mode=enable` (uboot2 passes it).
+- Modules on top of the PPE hang in `init` when the PPE did not start; `/etc/init.d/be85-board` loads them after a check.
+- `qca-hapd-supp` works only when `argv[0]` is exactly `hostapd` or `wpa_supplicant`, i.e. started through PATH.
+
+Not testable without the hardware: Ethernet and PPE, loading the Wi-Fi driver, real MLO, transmit power, scans, throughput.

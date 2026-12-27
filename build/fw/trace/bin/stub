@@ -1,0 +1,13 @@
+#!/bin/sh
+# log the call, answer the few queries the scripts depend on (values taken from the live unit)
+n=${0##*/}; case $n in logger|lock|getfirm|isMobile|ubus) ;; *) echo "$n $*" >> /trace/out/calls.log;; esac
+case "$n" in
+  iw) case "$*" in *"phy phy"*info) cat /trace/live/$2.txt 2>/dev/null;; "phy phy"*"interface add"*) :;; "list") cat /trace/live/phy?.txt;; esac;;
+  cfg80211tool) case "$2" in get_rxchainmask|get_txchainmask) echo "$1	$2:15";; get_*|g_*) echo "$1  $2:0";; esac;;
+  wlanconfig) case "$*" in *create*) echo "${1}"; mkdir -p /fs/class/net/$1; cp /fs/class/net/$4/address /fs/class/net/$1/address; echo $4 > /fs/class/net/$1/parent;; *destroy*) rm -rf /fs/class/net/$1;; esac;;
+  getfirm) case "$1" in HW_VER) echo 85;; MAC) echo 02-00-00-00-00-01;; COUNTRY) echo JP;; MODEL) echo BE85;; *) echo x;; esac;;
+  hostapd_cli|wpa_cli) echo OK;;
+  isMobile) echo no;;
+  pgrep|pidof) echo 1;;
+esac
+exit 0

@@ -1,0 +1,2 @@
+#!/bin/sh
+case "$1" in -r) echo 5.4.213;; -m) echo aarch64;; *) echo Linux;; esac

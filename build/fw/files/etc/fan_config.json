@@ -1,0 +1,23 @@
+{
+    "param": {
+        "cpu_lowthreshold_one": 63,
+        "cpu_highthreshold_one": 70,
+        "cpu_lowthreshold_two": 75,
+        "cpu_highthreshold_two": 83,
+        "cpu_lowthreshold_three": 87,
+        "cpu_highthreshold_three": 95,
+        "waikiki_lowthreshold_one": 63,
+        "waikiki_highthreshold_one": 70,
+        "waikiki_lowthreshold_two": 75,
+        "waikiki_highthreshold_two": 83,
+        "waikiki_lowthreshold_three": 87,
+        "waikiki_highthreshold_three": 95,
+        "phy_lowthreshold_one": 63,
+        "phy_highthreshold_one": 70,
+        "phy_lowthreshold_two": 75,
+        "phy_highthreshold_two": 83,
+        "phy_lowthreshold_three": 87,
+        "phy_highthreshold_three": 95,
+        "monitoring_time": 30
+    }
+}

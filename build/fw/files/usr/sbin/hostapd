@@ -1,0 +1,13 @@
+#!/bin/sh
+# "hostapd -v<feature>" is how OpenWrt and LuCI ask for features; the QCA build does not know that option
+case "$1" in
+	-v?*)
+		case "${1#-v}" in
+			11n|11ac|11ax|11be|11r|acs|eap|sae|owe|suiteb192|suiteb|wps|ocv|psk2|psk3) exit 0;;
+			*) exit 1;;
+		esac
+	;;
+esac
+# argv[0] must be exactly "hostapd" or "wpa_supplicant"
+PATH=/usr/libexec/qca
+exec "${0##*/}" "$@"

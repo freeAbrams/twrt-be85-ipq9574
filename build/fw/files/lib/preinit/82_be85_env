@@ -1,0 +1,3 @@
+#!/bin/sh
+be85_env() { /usr/libexec/be85/volumes env; }
+boot_hook_add preinit_main be85_env

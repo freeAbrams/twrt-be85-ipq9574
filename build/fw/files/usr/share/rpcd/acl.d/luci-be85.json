@@ -1,0 +1,7 @@
+{
+	"luci-be85": {
+		"description": "Deco BE85 settings",
+		"read": { "ubus": { "be85": [ "status" ] }, "uci": [ "be85", "wireless" ] },
+		"write": { "uci": [ "be85", "wireless" ] }
+	}
+}

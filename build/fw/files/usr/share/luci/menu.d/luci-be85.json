@@ -1,0 +1,8 @@
+{
+	"admin/system/be85": {
+		"title": "Deco BE85",
+		"order": 5,
+		"action": { "type": "view", "path": "system/be85" },
+		"depends": { "acl": [ "luci-be85" ] }
+	}
+}

@@ -1,0 +1,10 @@
+# OpenWrt 23.05.5 packages of the firmware
+base-files libc libgcc1 libstdcpp6 busybox procd procd-ujail ubox ubus ubusd uci netifd jsonfilter jshn logd fstools block-mount fwtool usign
+opkg uclient-fetch ca-bundle libustream-mbedtls20201210 openwrt-keyring dropbear urandom-seed urngd getrandom mtd
+dnsmasq odhcpd-ipv6only odhcp6c ppp ppp-mod-pppoe ip-full ethtool i2c-tools
+firewall iptables-zz-legacy ip6tables-zz-legacy iptables-mod-physdev iptables-mod-conntrack-extra iptables-mod-ipopt
+hostapd-common libnl-core200 libnl-genl200
+uhttpd uhttpd-mod-ubus rpcd rpcd-mod-file rpcd-mod-rpcsys rpcd-mod-ucode cgi-io ucode-mod-uloop ucode-mod-fs ucode-mod-ubus
+luci-base luci-mod-admin-full luci-theme-bootstrap luci-proto-ppp luci-proto-ipv6 luci-app-firewall luci-app-opkg
+luci-i18n-base-zh-cn luci-i18n-firewall-zh-cn luci-i18n-opkg-zh-cn
+be85-kernel be85-vendor be85-wifi luci-proto-fleth

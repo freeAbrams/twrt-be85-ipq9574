@@ -1,0 +1,91 @@
+#!/bin/sh /etc/rc.common
+# Loads the radio firmware data and the qca-wifi driver.  netifd brings up the networks afterwards, see
+# /lib/netifd/wireless/mac80211.sh.  Runs in the background after the network, so that a problem here never costs the
+# access over Ethernet.
+START=30
+USE_PROCD=1
+FW=/tmp/qcn9224
+
+log() { logger -s -t qca-wifi "$*" 2> /dev/kmsg; }
+
+radio_data() {
+	local region art f off
+
+	region="$(uci -q get be85.radio.region)"
+	[ -d "/lib/firmware/regions/$region" ] || region=JP
+	mkdir -p $FW
+	cp /lib/firmware/regions/$region/* $FW/ || return 1
+	echo "$region" > /tmp/sysinfo/be85_region
+	art="$(sed -n 's/^mtd\([0-9]*\): .*"0:ART"$/\1/p' /proc/mtd)"
+	[ -n "$art" ] || return 1
+	# calibration, one block per radio; as long as the matching board data file (ftm.conf of the stock firmware)
+	while read -r f off board; do
+		dd if="/dev/mtdblock$art" of="$FW/$f" bs=512 skip=$((off / 512)) count=$(($(wc -c < "$FW/$board") / 512)) 2> /dev/null
+	done <<-T
+		caldata_2.b0001 362496 bdwlan.b0001
+		caldata_3.b0004 567296 bdwlan.b0004
+		caldata_4.b0002 772096 bdwlan.b0002
+	T
+	log "radio data for region $region"
+}
+
+mac_add() { . /lib/functions/system.sh; macaddr_add "$1" "$2"; }
+
+load() {
+	local m i n base d
+
+	n="$(fw_printenv -n bootcount 2> /dev/null)"
+	[ "${n:-0}" -ge 3 ] && {
+		log "third start in a row without success, the Wi-Fi driver stays off this time"
+		return 1
+	}
+	[ -n "$(ls /sys/bus/pci/devices 2> /dev/null)" ] || { log "no PCIe radios"; return 1; }
+	[ -e /sys/bus/platform/drivers/nss-ppe/soc:nss-ppe ] || { log "the packet engine is not running, the driver needs it"; return 1; }
+	radio_data || { log "no calibration data"; return 1; }
+
+	mkdir -p /data/vendor/wifi /var/run/hostapd
+	echo -n /ini > /sys/module/firmware_class/parameters/path
+	for m in "ipq_cnss2" "" "mem_manager" "qdf mem_debug_disabled=1" "umac enable_pktlog_support=1" telemetry_agent qca_spectral qca_ol \
+		smart_antenna wifi_3_0 monitor ath_pktlog; do
+		[ -n "$m" ] || { ubus call service add '{"name":"cnssdaemon","instances":{"main":{"command":["/usr/bin/cnssdaemon","-n","-s"],"respawn":["60","5","0"]}}}'; sleep 1; continue; }
+		d="${m%% *}"; d="/sys/module/${d//-/_}"
+		[ -d "$d" ] || /usr/libexec/be85/insmod $m || { log "insmod $m failed"; return 1; }
+	done
+	[ -d /sys/module/ecm ] && [ ! -d /sys/module/ecm_wifi_plugin ] && /usr/libexec/be85/insmod ecm-wifi-plugin
+	for i in $(seq 1 60); do
+		[ -d /sys/class/net/wifi0/phy80211 ] && [ -d /sys/class/net/wifi1/phy80211 ] && [ -d /sys/class/net/wifi2/phy80211 ] && break
+		sleep 1
+	done
+
+	base="$(cat /tmp/sysinfo/be85_mac 2> /dev/null)"
+	i=2
+	for d in wifi0 wifi1 wifi2; do
+		[ -d "/sys/class/net/$d" ] || { log "$d did not come up"; continue; }
+		[ -n "$base" ] && {
+			ip link set dev $d down
+			cfg80211tool $d setHwaddr "$(mac_add "$base" $i)"
+		}
+		i=$((i + 1))
+	done
+	for d in /sys/kernel/debug/WMI_SOC*; do
+		[ -f "$d/filtered_wmi_cmds" ] && for m in 0x9014 0x9015 0x9016 0x9018 0x9019 0x9084 0x9085; do echo $m > "$d/filtered_wmi_cmds"; done
+		[ -f "$d/filtered_wmi_evts" ] && for m in 0x9004 0x9007 0x9047 0x9048; do echo $m > "$d/filtered_wmi_evts"; done
+	done
+	return 0
+}
+
+run() {
+	if load; then
+		wifi config
+		wifi up
+		echo done > /tmp/qca-wifi.state
+	else
+		echo off > /tmp/qca-wifi.state
+	fi
+}
+
+start_service() {
+	[ -e /tmp/qca-wifi.state ] && return 0		# loaded once per boot; settings are netifd's business
+	echo loading > /tmp/qca-wifi.state
+	run > /dev/kmsg 2>&1 &
+}

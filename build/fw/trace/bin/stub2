@@ -1,0 +1,11 @@
+#!/bin/sh
+# like stub, for the new handler: fake sysfs in /fs
+n=${0##*/}; echo "$n $*" >> /trace/out2/calls.log
+case "$n" in
+  iw) case "$*" in "phy phy"*info) cat /trace/live/$2.txt;; "phy "*"interface add"*) mkdir -p /fs/class/net/$5;; "dev "*" del") rm -rf /fs/class/net/$2; ip link del $2 2>/dev/null;; esac;;
+  wlanconfig) case "$*" in *create*) d=/fs/class/net/$1; mkdir -p $d; echo $4 > $d/parent; k=$(grep -l "^$4$" /fs/class/net/*/parent | wc -l)
+      a=$(cat /fs/class/net/$4/address); [ $k -gt 1 ] && a=$(printf %02x $((0x${a%%:*} | 2 | (k-1)*4))):${a#*:}; case "$*" in *wlanaddr*) a=${8};; esac; echo $a > $d/address
+      ip link add $1 type dummy 2>/dev/null; echo "[LDPC]" > $d/cfg80211_htcaps; echo "[RXLDPC]" > $d/cfg80211_vhtcaps;; esac;;
+  wpa_cli|hostapd_cli) echo OK;;
+esac
+exit 0

@@ -1,0 +1,59 @@
+MAP-E source ports on systems with fw3 (no nftables)
+
+The iptables fallback of fleth is not usable with fw3: its chain comes after the masquerade rule of the zone, only the first
+port set is ever used, and a restart of the firewall removes it.  Hand the port sets to fw3 instead, as map.sh of OpenWrt does.
+
+diff --git a/root/lib/netifd/proto/fleth.sh b/root/lib/netifd/proto/fleth.sh
+index acaa999..4b5f0f1 100644
+--- a/root/lib/netifd/proto/fleth.sh
++++ b/root/lib/netifd/proto/fleth.sh
+@@ -305,6 +305,26 @@ fleth_apply_nft_snat() {
+ 	done
+ }
+ 
++fleth_add_fw3_snat() {
++	local portset proto
++
++	json_add_array firewall
++	for portset in $2; do
++		for proto in icmp tcp udp; do
++			json_add_object ""
++			json_add_string type nat
++			json_add_string target SNAT
++			json_add_string family inet
++			json_add_string proto "$proto"
++			json_add_boolean connlimit_ports 1
++			json_add_string snat_ip "$1"
++			json_add_string snat_port "$portset"
++			json_close_object
++		done
++	done
++	json_close_array
++}
++
+ proto_fleth_setup_mape() {
+ 	local cfg="$1"
+ 	local link="fleth-$cfg"
+@@ -347,6 +367,7 @@ proto_fleth_setup_mape() {
+ 
+ 	proto_add_data
+ 	[ -n "$zone" ] && json_add_string zone "$zone"
++	command -v nft >/dev/null 2>&1 || fleth_add_fw3_snat "$FLETH_IPV4ADDR" "$portsets"
+ 	proto_close_data
+ 	proto_send_update "$cfg"
+ 
+@@ -371,11 +392,9 @@ proto_fleth_setup_mape() {
+ 	: ${auto_activate:=1}
+ 	[ "$auto_activate" = "1" ] && type fleth_schedule_ping_activation >/dev/null 2>&1 && fleth_schedule_ping_activation "$cfg" "$link"
+ 
+-	if ! fleth_apply_nft_snat "$cfg" "$link" "$FLETH_IPV4ADDR" "$portsets"; then
+-		if ! fleth_apply_iptables_snat "$cfg" "$link" "$FLETH_IPV4ADDR" "$portsets"; then
+-			logger -t fleth "[${cfg}] failed to install MAP-E SNAT rules"
+-			proto_notify_error "$cfg" "SNAT_SETUP_FAILED"
+-		fi
++	if command -v nft >/dev/null 2>&1 && ! fleth_apply_nft_snat "$cfg" "$link" "$FLETH_IPV4ADDR" "$portsets"; then
++		logger -t fleth "[${cfg}] failed to install MAP-E SNAT rules"
++		proto_notify_error "$cfg" "SNAT_SETUP_FAILED"
+ 	fi
+ }
+ 

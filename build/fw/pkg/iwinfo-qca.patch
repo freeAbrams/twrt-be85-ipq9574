@@ -1,0 +1,388 @@
+diff --git a/iwinfo_nl80211.c b/iwinfo_nl80211.c
+index 4dedff4..1d24a0d 100644
+--- a/iwinfo_nl80211.c
++++ b/iwinfo_nl80211.c
+@@ -807,6 +807,9 @@ nla_put_failure:
+ 	return NULL;
+ }
+ 
++static int qca_is_radio(const char *ifname);
++static int qca_present(void);
++
+ static char * nl80211_phy2ifname(const char *ifname)
+ {
+ 	int ifidx = -1, cifidx, lmode = 1, clmode, phyidx;
+@@ -843,6 +846,14 @@ static char * nl80211_phy2ifname(const char *ifname)
+ 			if (cifidx < 0)
+ 				continue;
+ 
++			/* the radio device of qca-wifi is only a last resort */
++			if (qca_is_radio(e->d_name))
++			{
++				if (!nif[0])
++					strncpy(nif, e->d_name, sizeof(nif) - 1);
++				continue;
++			}
++
+ 			snprintf(buffer, sizeof(buffer),
+ 			         "/sys/class/net/%s/link_mode", e->d_name);
+ 			clmode = nl80211_readint(buffer);
+@@ -1151,6 +1162,9 @@ static char * nl80211_ifadd(const char *ifname)
+ 	struct nl80211_msg_conveyor *req;
+ 	FILE *sysfs;
+ 
++	if (qca_present())	/* interfaces need wlanconfig first, see /lib/netifd/wireless/mac80211.sh */
++		return NULL;
++
+ 	req = nl80211_msg(ifname, NL80211_CMD_NEW_INTERFACE, 0);
+ 	if (req)
+ 	{
+@@ -1696,6 +1710,10 @@ static int nl80211_fill_signal_cb(struct nl_msg *msg, void *arg)
+ 	return NL_SKIP;
+ }
+ 
++#include "iwinfo_qca.h"
++
++static int nl80211_get_noise(const char *ifname, int *buf);
++
+ static void nl80211_fill_signal(const char *ifname, struct nl80211_rssi_rate *r)
+ {
+ 	DIR *d;
+@@ -1718,6 +1736,22 @@ static void nl80211_fill_signal(const char *ifname, struct nl80211_rssi_rate *r)
+ 
+ 		closedir(d);
+ 	}
++
++	if (!r->rssi_samples && qca_is_vap(ifname))
++	{
++		static struct iwinfo_assoclist_entry sta[128];
++		int k, n, noise = 0;
++
++		nl80211_get_noise(ifname, &noise);
++		n = qca_get_assoclist(ifname, sta, 128, noise);
++		for (k = 0; k < n; k++)
++		{
++			if (sta[k].signal)
++				r->rssi = ((r->rssi * r->rssi_samples) + sta[k].signal) / (r->rssi_samples + 1), r->rssi_samples++;
++			if (sta[k].tx_rate.rate)
++				r->rate = ((r->rate * r->rate_samples) + sta[k].tx_rate.rate) / (r->rate_samples + 1), r->rate_samples++;
++		}
++	}
+ }
+ 
+ static int nl80211_get_bitrate(const char *ifname, int *buf)
+@@ -2520,6 +2554,9 @@ static int nl80211_get_assoclist(const char *ifname, char *buf, int *len)
+ 			for (i = 0, e = arr.buf; i < arr.count; i++, e++)
+ 				e->noise = noise;
+ 
++		if (!arr.count && qca_is_vap(ifname))
++			arr.count = qca_get_assoclist(ifname, arr.buf, IWINFO_BUFSIZE / sizeof(*e), noise);
++
+ 		*len = (arr.count * sizeof(struct iwinfo_assoclist_entry));
+ 		return 0;
+ 	}
+@@ -2531,6 +2568,7 @@ static int nl80211_get_txpwrlist_cb(struct nl_msg *msg, void *arg)
+ {
+ 	int *dbm_max = arg;
+ 	int ch_cur, ch_cmp, bands_remain, freqs_remain;
++	int qca = qca_present(), band_max, found, dbm;
+ 
+ 	struct nlattr **attr = nl80211_parse(msg);
+ 	struct nlattr *bands[NL80211_BAND_ATTR_MAX + 1];
+@@ -2554,6 +2592,9 @@ static int nl80211_get_txpwrlist_cb(struct nl_msg *msg, void *arg)
+ 		nla_parse(bands, NL80211_BAND_ATTR_MAX, nla_data(band),
+ 		          nla_len(band), NULL);
+ 
++		band_max = -1;
++		found = 0;
++
+ 		nla_for_each_nested(freq, bands[NL80211_BAND_ATTR_FREQS], freqs_remain)
+ 		{
+ 			nla_parse(freqs, NL80211_FREQUENCY_ATTR_MAX,
+@@ -2562,6 +2603,26 @@ static int nl80211_get_txpwrlist_cb(struct nl_msg *msg, void *arg)
+ 			ch_cmp = nl80211_freq2channel(nla_get_u32(
+ 				freqs[NL80211_FREQUENCY_ATTR_FREQ]));
+ 
++			/* qca-wifi: the limit of one 20 MHz channel is not the limit of the radio, a wide channel can use more
++			 * (5 GHz in the US: 24 dBm listed, 28 dBm in use).  Offer the highest value of the band, the driver
++			 * cuts what the region does not allow. */
++			if (qca)
++			{
++				found |= (!ch_cur || ch_cmp == ch_cur);
++
++				if (!freqs[NL80211_FREQUENCY_ATTR_DISABLED] &&
++				    freqs[NL80211_FREQUENCY_ATTR_MAX_TX_POWER])
++				{
++					dbm = (int)(0.01 * nla_get_u32(
++						freqs[NL80211_FREQUENCY_ATTR_MAX_TX_POWER]));
++
++					if (dbm > band_max)
++						band_max = dbm;
++				}
++
++				continue;
++			}
++
+ 			if ((!ch_cur || (ch_cmp == ch_cur)) &&
+ 			    freqs[NL80211_FREQUENCY_ATTR_MAX_TX_POWER])
+ 			{
+@@ -2571,6 +2632,9 @@ static int nl80211_get_txpwrlist_cb(struct nl_msg *msg, void *arg)
+ 				break;
+ 			}
+ 		}
++
++		if (qca && found && band_max > *dbm_max)
++			*dbm_max = band_max;
+ 	}
+ 
+ 	return NL_SKIP;
+@@ -3125,6 +3189,9 @@ static int nl80211_get_scanlist(const char *ifname, char *buf, int *len)
+ 		/* Reuse existing interface */
+ 		if ((res = nl80211_phy2ifname(ifname)) != NULL)
+ 		{
++			if (qca_is_radio(res))
++				return -1;
++
+ 			return nl80211_get_scanlist(res, buf, len);
+ 		}
+ 
+@@ -3772,6 +3839,14 @@ static int nl80211_get_hardware_id(const char *ifname, char *buf)
+ 			*lookup[i].dest = strtoul(num, NULL, 16);
+ 	}
+ 
++	/* the QCN radios of the BE85 have no device link in sysfs */
++	if (id->vendor_id == 0 && id->device_id == 0 && phy && qca_present())
++	{
++		id->vendor_id = id->subsystem_vendor_id = 0x17cb;
++		id->device_id = id->subsystem_device_id = 0x1109;
++		return 0;
++	}
++
+ 	/* Failed to obtain hardware PCI/USB IDs... */
+ 	if (id->vendor_id == 0 && id->device_id == 0 &&
+ 	    id->subsystem_vendor_id == 0 && id->subsystem_device_id == 0)
+diff --git a/iwinfo_qca.h b/iwinfo_qca.h
+new file mode 100644
+index 0000000..9f66c98
+--- /dev/null
++++ b/iwinfo_qca.h
+@@ -0,0 +1,219 @@
++/*
++ * Station data of the Qualcomm driver (qca-wifi).  It is a cfg80211 driver, but answers NL80211_CMD_GET_STATION with an
++ * empty list.  Rates and signal come from "wlanconfig <if> list sta", counters from the control socket of hostapd.
++ * hostapd is not asked about MLO stations: it has no counters for them and the driver logs an error for every question.
++ * Included by iwinfo_nl80211.c.
++ */
++#include <math.h>
++#include <sys/socket.h>
++#include <sys/un.h>
++
++#define ARPHRD_QCA_RADIO 801
++
++static int qca_is_radio(const char *ifname)		/* wifi0 ... wifi2: the radio itself, not a BSS */
++{
++	char path[128];
++
++	snprintf(path, sizeof(path), "/sys/class/net/%s/type", ifname);
++	return nl80211_readint(path) == ARPHRD_QCA_RADIO;
++}
++
++static int qca_is_vap(const char *ifname)
++{
++	char path[128];
++
++	snprintf(path, sizeof(path), "/sys/class/net/%s/cfg80211_htcaps", ifname);
++	return !access(path, F_OK) && !access("/usr/sbin/wlanconfig", X_OK);
++}
++
++static int qca_present(void)
++{
++	return !access("/sys/class/net/wifi0/supported_bands", F_OK);
++}
++
++/* the driver reports only the bit rate; find the MCS that produces it */
++static void qca_fill_rate(struct iwinfo_rate_entry *r, unsigned int mbit, const char *mode, int nss)
++{
++	static const float bits[] = { .5, 1, 1.5, 2, 3, 4, 4.5, 5, 6, 20 / 3.0, 7.5, 25 / 3.0, 9, 10 };
++	static const float gi_he[] = { 0.8, 1.6, 3.2 }, gi_ht[] = { 0.8, 0.4 };
++	const char *bw = strpbrk(mode, "0123456789") ? mode + strlen(mode) : mode;
++	float tones, sym, best = 1e9;
++	int mhz, i, g, n, s, max, he;
++
++	r->rate = mbit * 1000;
++	while (bw > mode && bw[-1] >= '0' && bw[-1] <= '9')
++		bw--;
++	mhz = atoi(bw);
++	r->is_eht = !!strstr(mode, "EHT");
++	r->is_he = !r->is_eht && strstr(mode, "HE");
++	r->is_vht = !!strstr(mode, "VHT");
++	r->is_ht = !r->is_eht && !r->is_he && !r->is_vht && strstr(mode, "HT");
++	if (!mhz)
++		mhz = 20;
++	he = r->is_he || r->is_eht;
++	if (!he && !r->is_vht && !r->is_ht)
++		return;
++	max = r->is_eht ? 14 : r->is_he ? 12 : r->is_vht ? 10 : 8;
++	r->mcs = -1;
++	/* a station does not always use the full width and all streams */
++	for (; mhz >= 20; mhz /= 2) {
++		switch (mhz) {
++		case 20:  tones = he ? 234 : 52; break;
++		case 40:  tones = he ? 468 : 108; break;
++		case 80:  tones = he ? 980 : 234; break;
++		case 160: tones = he ? 1960 : 468; break;
++		default:  tones = 3920;
++		}
++		for (s = nss > 0 ? nss : 1; s >= 1; s--)
++			for (g = 0; g < (he ? 3 : 2); g++)
++				for (i = 0; i < max; i++) {
++					sym = he ? 12.8 + gi_he[g] : 3.2 + gi_ht[g];
++					n = tones * bits[i] * s / sym;
++					if (fabsf((float)n - mbit) + .01 < best) {
++						best = fabsf((float)n - mbit) + .01;
++						r->mcs = r->is_ht ? i + 8 * (s - 1) : i;
++						r->nss = s;
++						r->mhz = mhz & 0xff;
++						r->mhz_hi = mhz >> 8;
++						r->is_40mhz = mhz == 40;
++						r->is_short_gi = !he && g == 1;
++						if (r->is_he)
++							r->he_gi = g;
++						else if (r->is_eht)
++							r->eht_gi = g;
++					}
++				}
++		if (best < 2)
++			break;
++	}
++}
++
++static int qca_hostapd_open(const char *ifname, struct sockaddr_un *local)
++{
++	struct sockaddr_un remote = { .sun_family = AF_UNIX };
++	struct timeval tv = { .tv_usec = 300000 };
++	int s = socket(PF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
++
++	if (s < 0)
++		return -1;
++	local->sun_family = AF_UNIX;
++	snprintf(local->sun_path, sizeof(local->sun_path), "/tmp/iwinfo-%s-%d", ifname, getpid());
++	snprintf(remote.sun_path, sizeof(remote.sun_path), "/var/run/hostapd/%s", ifname);
++	unlink(local->sun_path);
++	setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
++	if (bind(s, (struct sockaddr *)local, sizeof(*local)) || connect(s, (struct sockaddr *)&remote, sizeof(remote))) {
++		close(s);
++		unlink(local->sun_path);
++		return -1;
++	}
++	return s;
++}
++
++static void qca_hostapd_sta(int s, struct iwinfo_assoclist_entry *e)
++{
++	char buf[4096], *l, *save, *v;
++	int n;
++
++	n = snprintf(buf, sizeof(buf), "STA %02x:%02x:%02x:%02x:%02x:%02x", e->mac[0], e->mac[1], e->mac[2], e->mac[3], e->mac[4], e->mac[5]);
++	if (send(s, buf, n, 0) != n || (n = recv(s, buf, sizeof(buf) - 1, 0)) <= 0)
++		return;
++	buf[n] = 0;
++	for (l = strtok_r(buf, "\n", &save); l; l = strtok_r(NULL, "\n", &save)) {
++		if (!(v = strchr(l, '=')))
++			continue;
++		*v++ = 0;
++		if (!strcmp(l, "rx_packets"))
++			e->rx_packets = strtoul(v, NULL, 10);
++		else if (!strcmp(l, "tx_packets"))
++			e->tx_packets = strtoul(v, NULL, 10);
++		else if (!strcmp(l, "rx_bytes"))
++			e->rx_bytes = strtoull(v, NULL, 10);
++		else if (!strcmp(l, "tx_bytes"))
++			e->tx_bytes = strtoull(v, NULL, 10);
++		else if (!strcmp(l, "connected_time"))
++			e->connected_time = strtoul(v, NULL, 10);
++		else if (!strcmp(l, "signal") && atoi(v) < 0)
++			e->signal = e->signal_avg = atoi(v);
++		else if (!strcmp(l, "flags")) {
++			e->is_authorized = !!strstr(v, "[AUTHORIZED]");
++			e->is_authenticated = !!strstr(v, "[AUTH]");
++			e->is_wme = !!strstr(v, "[WMM]");
++			e->is_mfp = !!strstr(v, "[MFP]");
++			e->is_preamble_short = !!strstr(v, "[SHORT_PREAMBLE]");
++		}
++	}
++}
++
++/* returns the number of stations */
++static int qca_get_assoclist(const char *ifname, struct iwinfo_assoclist_entry *e, int max, int noise)
++{
++	struct sockaddr_un local;
++	unsigned int m[6], chan, tx, rx, idle;
++	int s, i, cnt = 0, rssi, nss_rx, nss_tx;
++	struct iwinfo_assoclist_entry *cur = NULL;		/* its details follow, among them the line "MLO : Yes" */
++	unsigned int hh, mm, ss;
++	char line[1024], cmd[64], yes[4], *mode, *t;
++	FILE *p;
++
++	for (i = 0; ifname[i]; i++)
++		if (!isalnum((unsigned char)ifname[i]) && !strchr("-_.", ifname[i]))
++			return 0;
++	snprintf(cmd, sizeof(cmd), "/usr/sbin/wlanconfig %.15s list sta 2>/dev/null", ifname);
++	if (!(p = popen(cmd, "r")))
++		return 0;
++	s = qca_hostapd_open(ifname, &local);
++	while (fgets(line, sizeof(line), p)) {
++		if (sscanf(line, "%2x:%2x:%2x:%2x:%2x:%2x %*u %u %uM %uM %d %*d %*d %u",
++		           &m[0], &m[1], &m[2], &m[3], &m[4], &m[5], &chan, &tx, &rx, &rssi, &idle) != 11) {
++			if (cur && sscanf(line, " MLO : %3s", yes) == 1) {
++				if (!strcmp(yes, "Yes"))
++					cur->is_authorized = cur->is_authenticated = cur->is_wme = cur->is_mfp = 1;
++				else if (s >= 0)
++					qca_hostapd_sta(s, cur);
++				cur = NULL;
++			}
++			continue;
++		}
++		if (cur && s >= 0)
++			qca_hostapd_sta(s, cur);
++		cur = NULL;
++		if (cnt >= max)
++			break;
++		memset(e, 0, sizeof(*e));
++		for (i = 0; i < 6; i++)
++			e->mac[i] = m[i];
++		e->noise = noise;
++		e->inactive = idle * 1000;
++		/* the driver prints the level above the noise floor */
++		if (rssi > 0)
++			e->signal = e->signal_avg = (noise ? noise : -95) + rssi;
++		nss_rx = nss_tx = 1;
++		if ((mode = strstr(line, "IEEE80211_MODE_")) != NULL) {
++			char name[32] = "";
++
++			sscanf(mode + 15, "%31s %d %d", name, &nss_rx, &nss_tx);
++			qca_fill_rate(&e->rx_rate, rx, name, nss_rx);
++			qca_fill_rate(&e->tx_rate, tx, name, nss_tx);
++		} else {
++			e->rx_rate.rate = rx * 1000;
++			e->tx_rate.rate = tx * 1000;
++		}
++		/* time since the association, "hh:mm:ss" behind the capabilities */
++		for (t = strchr(line + 18, ':'); t; t = strchr(t + 1, ':'))
++			if (t - line > 20 && t[-3] == ' ' && sscanf(t - 2, "%2u:%2u:%2u", &hh, &mm, &ss) == 3) {
++				e->connected_time = hh * 3600 + mm * 60 + ss;
++				break;
++			}
++		cur = e;
++		e++;
++		cnt++;
++	}
++	if (cur && s >= 0)
++		qca_hostapd_sta(s, cur);
++	pclose(p);
++	if (s >= 0) {
++		close(s);
++		unlink(local.sun_path);
++	}
++	return cnt;
++}

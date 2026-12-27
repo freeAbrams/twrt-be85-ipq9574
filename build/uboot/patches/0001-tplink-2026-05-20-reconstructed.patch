@@ -1,0 +1,203 @@
+diff -ruN -x combined_dtb.lds -x dtbcombined.S -x '*.log' orig/arch/arm/dts/compressed_dtb/Makefile repro/arch/arm/dts/compressed_dtb/Makefile
+--- orig/arch/arm/dts/compressed_dtb/Makefile	2023-04-06 15:32:55.000000000 +0000
++++ repro/arch/arm/dts/compressed_dtb/Makefile	2026-12-25 14:23:51.682313231 +0000
+@@ -1,5 +1,5 @@
+ $(obj)/dtbcombined.S: $(obj)/../../../../dtb_combined.bin
+-	gzip -k --best $(obj)/../../../../dtb_combined.bin
++	touch -d "@$${DTB_GZ_EPOCH:-0}" $(obj)/../../../../dtb_combined.bin; gzip -k --best $(obj)/../../../../dtb_combined.bin
+ 	echo ".section .dtb.combine_blob,\"a\"" > $(obj)/dtbcombined.S
+ 	echo '.balign 16' >> $(obj)/dtbcombined.S
+ 	echo ".global __dtb_blob_begin" >> $(obj)/dtbcombined.S
+diff -ruN -x combined_dtb.lds -x dtbcombined.S -x '*.log' orig/board/qca/arm/common/cmd_bootqca.c repro/board/qca/arm/common/cmd_bootqca.c
+--- orig/board/qca/arm/common/cmd_bootqca.c	2023-04-06 15:32:56.000000000 +0000
++++ repro/board/qca/arm/common/cmd_bootqca.c	2026-12-25 14:23:51.678313244 +0000
+@@ -223,6 +223,77 @@
+ #endif
+ }
+ 
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++
++static char *bootargs_backup = NULL;
++static char *fsbootargs_backup = NULL;
++
++static void fs_bootargs_save(void)
++{
++	bootargs_backup = getenv("bootargs");
++	fsbootargs_backup = getenv("fsbootargs");
++}
++
++static void fs_bootargs_restore(void)
++{
++	setenv("bootargs", bootargs_backup);
++	setenv("fsbootargs", fsbootargs_backup);
++}
++
+ static void fs_bootargs_clear(void)
+ {
+     setenv("bootargs", NULL);
+@@ -974,6 +1045,7 @@
+ 	int ret;
+ 	char buf = 0;
+ 	int boot_index = 0;
++	char *ubi_expansion = NULL;
+ 	int (*do_boot)(cmd_tbl_t *cmdtp, int flag, int argc, char *const argv[], int idx) = NULL; 
+ 
+ 	if (check_fw_gpio()) {
+@@ -1004,6 +1076,31 @@
+ 		do_boot = do_boot_unsignedimg;
+ 	}
+ 
++	ret = CMD_RET_SUCCESS;
++	ubi_expansion = getenv("ubi_expansion");
++	if (NULL == ubi_expansion)
++	{
++		if (run_command("setenv bootargs ${bootargs} ubi_expansion=true", 0) != CMD_RET_SUCCESS)
++			return CMD_RET_FAILURE;
++	}
++	else if (0 == strcmp(ubi_expansion, "1"))
++	{
++		char cmd[64];
++		unsigned long offset = 0x6300000;
++		unsigned long size = 0x1a00000;
++		printf("Erasing partition at 0x%lx, size 0x%lx\n", offset, size);
++		snprintf(cmd, sizeof(cmd), "nand erase 0x%lx 0x%lx", offset, size);
++		if (run_command(cmd, 0) != CMD_RET_SUCCESS)
++		{
++			printf("partition erase failed\n");
++			return CMD_RET_FAILURE;
++		}
++		printf("partition erase done\n");
++		setenv("ubi_expansion", "2");
++		saveenv();
++		ret = CMD_RET_FAILURE;
++	}
++
+ 	if (do_boot)
+ 	{
+ 		if (has_boot_alter_flag)
+@@ -1019,10 +1116,17 @@
+ 		}
+ #endif
+ 		printf("curent index: %d, next:%d\n", boot_index, (boot_index + 1)%2);
++		fs_bootargs_save();
+ 		ret = do_boot(cmdtp, flag, argc, argv, boot_index);
+ 		if (CMD_RET_FAILURE == ret)
+ 		{
+ 			printf("do_boot %d failed, boot next:%d\n", boot_index, (boot_index + 1)%2);
++			fs_bootargs_restore();
++			if (boot_index)
++				setenv(TP_BOOT_IDX_FLAG, NULL);
++			else
++				setenv(TP_BOOT_IDX_FLAG, "1");
++			saveenv();
+ 			ret = do_boot(cmdtp, flag, argc, argv, (boot_index + 1)%2);
+ 		}
+ 
+@@ -1031,10 +1135,12 @@
+ 			fs_bootargs_clear();
+ 
+ 			printf("do_boot failed, clear bootargs\n");
++			fs_bootargs_save();
+ 			ret = do_boot(cmdtp, flag, argc, argv, boot_index);
+ 			if (CMD_RET_FAILURE == ret)
+ 			{
+ 				printf("do_boot %d failed, boot next:%d\n", boot_index, (boot_index + 1)%2);
++				fs_bootargs_restore();
+ 				ret = do_boot(cmdtp, flag, argc, argv, (boot_index + 1)%2);
+ 			}
+ 		}
+diff -ruN -x combined_dtb.lds -x dtbcombined.S -x '*.log' orig/board/qca/arm/ipq9574/ipq9574.c repro/board/qca/arm/ipq9574/ipq9574.c
+--- orig/board/qca/arm/ipq9574/ipq9574.c	2023-04-06 15:45:58.000000000 +0000
++++ repro/board/qca/arm/ipq9574/ipq9574.c	2026-12-25 14:17:03.065803543 +0000
+@@ -1569,6 +1569,8 @@
+ 	G_GPIO_OFF = !G_GPIO_ON;
+ 	B_GPIO_OFF = !B_GPIO_ON;
+ 
++	printf("[nvram] Max support rootfs partition : 0x3000000\n");
++
+ 	return 0;
+ }
+ 
+@@ -1898,7 +1900,7 @@
+ 		}
+ 		return CMD_RET_SUCCESS; 
+ 	}
+-	else if(0 == strcmp(config_name, "config@BE75_1_0_0"))
++	else if((0 == strcmp(config_name, "config@BE75_1_0_0")) || (0 == strcmp(config_name, "config@BE79_1_0_0")) || (0 == strcmp(config_name, "config@BE16000_1_0_0")))
+ 	{
+ 		if(2 != otp_total_number)
+ 		{
+@@ -1927,6 +1929,7 @@
+ 	struct fuse_info fi;
+ 
+ 	printf("board_secure_binary_init fixed index error!\n");
++	printf("board_secure_binary_init fixed check otp_number error!\n");
+ 	/*read secure-binary partition*/
+ 	char *nand_argv[5] = {"nand", "read", NAND_READ_ADDR, NAND_SEC_BIN_ADDR, NAND_SEC_BIN_PARTITION_SIZE};
+ 	ret = do_nand(NULL, 0, 5, nand_argv);
+diff -ruN -x combined_dtb.lds -x dtbcombined.S -x '*.log' orig/lib/nvrammanager/nm_lib.h repro/lib/nvrammanager/nm_lib.h
+--- orig/lib/nvrammanager/nm_lib.h	2023-04-06 15:32:56.000000000 +0000
++++ repro/lib/nvrammanager/nm_lib.h	2026-12-25 14:17:15.764751153 +0000
+@@ -46,7 +46,7 @@
+ 
+ /* ========= Global Configure Parameters ================== */
+ #ifndef NM_FLASH_SIZE
+-#define NM_FLASH_SIZE 0x2800000 /* The rootfs partition is 0x2A00000 */
++#define NM_FLASH_SIZE 0x3000000 /* The rootfs partition is 0x3000000 */
+ #endif
+ 
+ #ifndef NM_PTN_TABLE_BASE
