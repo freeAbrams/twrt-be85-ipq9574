@@ -1,4 +1,4 @@
-# twrt: OpenWrt for the TP-Link Deco BE85 V2 (IPQ9574)
+# TWRT: OpenWrt for the TP-Link Deco BE85 V2 (IPQ9574)
 
 English | [简体中文](README.zh-CN.md)
 
