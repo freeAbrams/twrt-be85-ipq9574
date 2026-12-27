@@ -1,62 +1,69 @@
-# TWRT: OpenWrt for the TP-Link Deco BE85 V2 (IPQ9574)
+# TWRT
 
 English | [简体中文](README.zh-CN.md)
 
-twrt stands for "TP's WRT". It puts the OpenWrt 23.05.5 userspace and LuCI on the TP-Link Deco BE85 V2 and keeps the stock kernel, Wi-Fi and network drivers, so tri-band Wi-Fi 7, MLO and hardware offload all work.
+OpenWrt 23.05.5 for the TP-Link Deco BE85 V2 (IPQ9574). TWRT is short for TP's WRT.
 
-> **Flashing is at your own risk.** This has been done on the **Deco BE85 V2 with stock firmware 1.3.0** only. Do not use these images on hardware versions V1 or V3, or on the BE800 or HB810.
+The kernel is still TP-Link's 5.4.213, and so are the Wi-Fi driver (qca-wifi) and the PPE modules. Only the userspace is OpenWrt. [Here is why.](#why-keep-the-stock-kernel-and-qca-wifi)
 
-## What you get
+TP-Link's U-Boot is not touched. It loads a second U-Boot from slot 1 (called uboot2 here), which then boots OpenWrt. The stock firmware stays in slot 0 and you can boot back into it.
 
-- **OpenWrt with LuCI**: Wi-Fi is configured in LuCI as usual, including 320 MHz, 160 MHz, WPA3 and MLO, with Japanese or US radio data.
-- **uboot2**: our own second boot loader stage in the second firmware slot. **The stock U-Boot is not changed by a single byte**; hold reset at power-on and you still get the stock recovery page.
-- **Recovery page**: hold WPS at power-on, connect a computer with a cable and open `http://192.168.0.1`. Update the firmware, back up any partition, read the boot log, type commands. A file is checked first and written only after you confirm.
-- **The stock firmware stays in the first slot**, so you can always go back.
-- **Emulator**: runs the complete boot chain of the BE85 on a PC (stock U-Boot, uboot2, kernel, system) with emulated flash and network card. Nearly every change is tested there first.
+**Deco BE85 V2 only, coming from stock 1.3.0.** This has run on exactly one unit. Don't flash it on a V1, V3, BE800 or HB810. If you brick yours, that's on you.
 
-## Status
+## Does it work?
 
-| Part | State |
-|---|---|
-| 2.4 GHz, 5 GHz 160 MHz, 6 GHz 320 MHz, MLO | works on hardware |
-| 10G fiber port, 2.5G ports, hardware offload, fans | works on hardware |
-| Measured speed | about 3.3-3.6 Gbit/s to a phone on 6 GHz with 320 MHz, more than 2.1 Gbit/s to an iPhone with 160 MHz |
-| First version of uboot2 and its recovery page | works on hardware |
-| New recovery page (from 20261227-r2) | tested in the emulator only |
-| Router mode, PPPoE, MAP-E (fleth) | not tested on hardware |
-| 10G copper port (`eth2`) | not tested |
+Running as an AP:
 
-Known problems:
-- The uhttpd of OpenWrt 23.05.5 has a [serious hole, GHSA-788h-w5m4-j5xv](https://github.com/openwrt/uhttpd/security/advisories/GHSA-788h-w5m4-j5xv). Keep LuCI away from people you do not trust.
-- The Wi-Fi driver, the kernel and the packet engine modules are closed or prebuilt files of the stock firmware and stay at its version.
+- 2.4G, 5G at 160 MHz, 6G at 320 MHz
+- SFP+ at 10G, PPE offload, fan control
+- a 2.5G port, though the card on the other end was only 1G
+- 3.3 to 3.6 Gbps on 6G with a 320 MHz phone, a bit over 2.1 Gbps with an iPhone
+- MLO connects, but on the one phone that really uses both links it was slower than plain 6G
 
-## Installation
+Not tried on real hardware:
 
-1. The stock firmware gives no root access. Open SSH with [`tutorial/deco85-ssh-tutorial.tar.gz`](tutorial/) (in Chinese).
-2. Follow [docs/install.md](docs/install.md): back up, write the trial image, and keep it once you know that it works.
+- router mode, PPPoE, MAP-E ([fleth](https://github.com/makeding/luci-app-fleth) is included)
+- the 10G RJ45 port
+- the new recovery page in 20261227-r2, which has only run in QEMU
 
-Updates, recovery and the way back to the stock firmware are described there too.
+uhttpd in 23.05.5 has a hole that gives root to anyone who can reach LuCI ([GHSA-788h-w5m4-j5xv](https://github.com/openwrt/uhttpd/security/advisories/GHSA-788h-w5m4-j5xv)). It's not fixed here yet, so don't let strangers near it.
 
-## Contents
+## Why keep the stock kernel and qca-wifi?
 
-| Path | Content |
-|---|---|
-| `build/uboot/` | patches for uboot2; `web/` is the recovery page (lwIP, HTTP server, HTML) |
-| `build/boot2/` | image packer and tests of uboot2 |
-| `build/emu/` | the QEMU machine `be85` |
-| `build/fw/` | the OpenWrt firmware: configuration, driver scripts, packaging, tests |
-| `build/nandraw/`, `fw-analysis/scripts/` | tools to read the raw flash and to analyse the stock firmware |
-| `docs/` | installation and build instructions |
+qca-wifi and the PPE modules are prebuilt .ko files made for exactly this kernel. Change the kernel and you lose both.
 
-To build it yourself, see [docs/building.md](docs/building.md).
+The other way is a mainline kernel with ath12k. Someone started that for the BE85 in [openwrt#22708](https://github.com/openwrt/openwrt/pull/22708). By the author's own notes SFP+ is missing, 5G signal is very poor and 6G is untested, and the PR hasn't moved since August 2026. With the stock driver all three bands run at full width today, MLO included, and the PPE forwards the traffic instead of the CPU.
+
+The price is an old 5.4 kernel that only changes when TP-Link ships a new one. If the mainline port gets there one day, use that instead.
+
+## Installing
+
+Stock has no root shell. Get SSH first with [tutorial/deco85-ssh-tutorial.tar.gz](tutorial/) (Chinese), then follow [docs/install.md](docs/install.md).
+
+The first image boots OpenWrt once. Pull the plug and you're back on stock, so have a look around before you decide to keep it.
+
+## Recovery
+
+Hold WPS while plugging in the power, connect a PC and open http://192.168.0.1. You can flash an image, dump partitions, read the boot log and run U-Boot commands.
+
+Hold reset instead and you get TP-Link's own recovery page. That one works even if everything in slot 1 is broken.
+
+## Source
+
+```
+build/uboot   uboot2 patches, recovery page in web/
+build/boot2   image packer, uboot2 tests
+build/emu     QEMU machine for the BE85
+build/fw      the OpenWrt part
+docs          install and build notes
+```
+
+The QEMU machine boots the unmodified stock firmware from a NAND dump, down to the flash controller. Most of this was written against it, including the tests that cut the power in the middle of an update.
+
+There is no one-command build. You need TP-Link's GPL tarball and a few files from your own unit, see [docs/building.md](docs/building.md).
 
 ## License
 
-The code in this repository is released under the **GPL-2.0** (see `LICENSE`); the U-Boot and kernel related parts are GPL anyway. Exceptions and third-party sources are listed in [NOTICE.md](NOTICE.md): lwIP is BSD licensed, and **the TP-Link and Qualcomm files inside the images are not part of this project and not covered by the GPL**. They belong to their owners.
+GPL-2.0. The images also contain TP-Link and Qualcomm binaries. Those belong to them and are not GPL, see [NOTICE.md](NOTICE.md).
 
-This project is not affiliated with TP-Link, Qualcomm or OpenWrt.
-
-## Thanks
-
-- [1980490718/u-boot-2016](https://github.com/1980490718/u-boot-2016): network stack, DHCP handling and look of the recovery page
-- [OpenWrt](https://openwrt.org/), [lwIP](https://savannah.nongnu.org/projects/lwip/), [luci-app-fleth](https://github.com/makeding/luci-app-fleth)
+The recovery page is based on [1980490718/u-boot-2016](https://github.com/1980490718/u-boot-2016).

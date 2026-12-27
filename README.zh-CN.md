@@ -1,62 +1,69 @@
-# TWRT：TP-Link Deco BE85 V2（IPQ9574）的 OpenWrt
-
-TWRT 的意思是 “TP 的 WRT”。它把 OpenWrt 23.05.5 的用户空间和 LuCI 装到 TP-Link Deco BE85 V2 上，内核和 Wi-Fi、网络驱动沿用原厂固件，所以三频 Wi-Fi 7、MLO 和硬件转发都能用。
+# TWRT
 
 [English](README.md) | 简体中文
 
-> **刷机有风险，请自行承担。** 只在 **Deco BE85 V2、原厂固件 1.3.0** 上做过。硬件版本 V1、V3、BE800、HB810 都不能用这里的镜像。
+TP-Link Deco BE85 V2（IPQ9574）的 OpenWrt 23.05.5。TWRT 就是 TP 的 WRT。
 
-## 有什么
+内核还是 TP 原厂的 5.4.213，无线驱动（qca-wifi）和 PPE 模块也是原厂的，只有用户空间换成了 OpenWrt。[原因在下面](#为什么留着原厂内核和-qca-wifi)。
 
-- **OpenWrt + LuCI**：Wi-Fi 在 LuCI 里正常设置，支持 320 MHz、160 MHz、WPA3、MLO，可以选日本或美国的射频参数。
-- **uboot2**：自己的第二级引导程序，放在第 2 个系统分区里。**原厂 U-Boot 一个字节都不改**，按住 reset 上电仍然是原厂恢复页。
-- **恢复页**：按住 WPS 上电，电脑用网线连上就能打开 `http://192.168.0.1`。可以更新固件、备份任意分区、看启动日志、输入命令。上传后先检查，确认了才写入。
-- **原厂固件保留在第 1 个系统分区**，随时可以回去。
-- **模拟器**：能在电脑上启动 BE85 的整条启动链（原厂 U-Boot、uboot2、内核、系统），还模拟了闪存和网卡，绝大多数改动都先在这里测。
+原厂 U-Boot 没动过。它从 slot 1 加载另一个 U-Boot（这里叫 uboot2），再由 uboot2 启动 OpenWrt。原厂固件还在 slot 0，可以切回去。
 
-## 状态
+**只支持 Deco BE85 V2，从原厂 1.3.0 刷。** 目前只在一台机器上跑过。V1、V3、BE800、HB810 都不要刷，刷砖自负。
 
-| 内容 | 情况 |
-|---|---|
-| 2.4G / 5G 160 MHz / 6G 320 MHz、MLO | 真机可用 |
-| 10G 光口、2.5G 网口、硬件转发、风扇 | 真机可用 |
-| 实测速度 | 6G 320 MHz 手机约 3.3–3.6 Gbit/s，iPhone（160 MHz）2.1 Gbit/s 以上 |
-| 第一版 uboot2 和它的恢复页 | 真机可用 |
-| 新恢复页（20261227-r2 起） | 目前只在模拟器里测过 |
-| 路由模式、PPPoE、MAP-E（fleth） | 没有在真机上测过 |
-| 10G 电口（`eth2`） | 没有测过 |
+## 能用吗
 
-已知问题：
-- OpenWrt 23.05.5 自带的 uhttpd 有[严重漏洞 GHSA-788h-w5m4-j5xv](https://github.com/openwrt/uhttpd/security/advisories/GHSA-788h-w5m4-j5xv)，不要让不信任的人访问 LuCI。
-- 无线驱动、内核和 PPE 模块是原厂的闭源或预编译文件，只能跟着原厂版本走。
+当 AP 用，这些是好的：
 
-## 怎么装
+- 2.4G，5G 160 MHz，6G 320 MHz
+- SFP+ 10G，PPE 硬件转发，风扇控制
+- 2.5G 口，不过对面插的是 1G 网卡
+- 6G 测速：320 MHz 的手机 3.3 到 3.6 Gbps，iPhone 2.1 Gbps 出头
+- MLO 能连，但唯一一台真正双链路同时跑的手机，速度反而不如只连 6G
 
-1. 原厂固件没有开放 root，先按 [`tutorial/deco85-ssh-tutorial.tar.gz`](tutorial/) 拿到 SSH。
-2. 按 [docs/install.zh-CN.md](docs/install.zh-CN.md) 备份、写入试用镜像、确认能用以后再长期使用。
+这些还没在真机上试过：
 
-以后更新、恢复和回到原厂的方法也在 `docs/install.zh-CN.md`。
+- 路由模式、PPPoE、MAP-E（带了 [fleth](https://github.com/makeding/luci-app-fleth)）
+- 10G 电口
+- 20261227-r2 的新恢复页，只在 QEMU 里跑过
 
-## 目录
+23.05.5 的 uhttpd 有个洞，能打开 LuCI 的人就能拿到 root（[GHSA-788h-w5m4-j5xv](https://github.com/openwrt/uhttpd/security/advisories/GHSA-788h-w5m4-j5xv)）。这里还没修，别让外人碰到 LuCI。
 
-| 目录 | 内容 |
-|---|---|
-| `build/uboot/` | uboot2 的补丁；`web/` 是恢复页（lwIP、HTTP 服务器、网页） |
-| `build/boot2/` | 打包工具和 uboot2 的测试 |
-| `build/emu/` | QEMU 的 `be85` 机器 |
-| `build/fw/` | OpenWrt 固件：配置、驱动脚本、打包、测试 |
-| `build/nandraw/`、`fw-analysis/scripts/` | 读原始闪存和分析原厂固件的工具 |
-| `docs/` | 安装说明和编译说明 |
+## 为什么留着原厂内核和 qca-wifi
 
-自己编译见 [docs/building.md](docs/building.md)。
+qca-wifi 和 PPE 那几个模块是编译好的 .ko，只能配这个内核用。换内核，这两样就都没了。
+
+另一条路是主线内核加 ath12k，BE85 有人开了头：[openwrt#22708](https://github.com/openwrt/openwrt/pull/22708)。按作者自己的记录，SFP+ 还没做，5G 信号很差，6G 没测，2026 年 8 月之后也没再更新。用原厂驱动，三个频段现在就能跑满频宽，MLO 也有，转发走 PPE，不占 CPU。
+
+代价是内核停在 5.4，TP 不更新它就不更新。哪天主线能用了，直接用主线就好。
+
+## 安装
+
+原厂没有 root，先照 [tutorial/deco85-ssh-tutorial.tar.gz](tutorial/) 开 SSH，再看 [docs/install.zh-CN.md](docs/install.zh-CN.md)。
+
+第一次刷的镜像只会启动一次 OpenWrt，拔电重插就回到原厂。先看看好不好用，再决定留不留。
+
+## 恢复
+
+按住 WPS 上电，网线接电脑，打开 http://192.168.0.1。可以刷固件、备份分区、看启动日志、敲 U-Boot 命令。
+
+按住 reset 上电进的是 TP 自己的恢复页，slot 1 全坏了也能用。
+
+## 源码
+
+```
+build/uboot   uboot2 的补丁，恢复页在 web/
+build/boot2   打包工具和 uboot2 的测试
+build/emu     BE85 的 QEMU 机器
+build/fw      OpenWrt 部分
+docs          安装和编译说明
+```
+
+QEMU 机器能用闪存备份直接启动没改过的原厂固件，连闪存控制器都模拟了。大部分东西是对着它写的，更新到一半断电的测试也是在里面跑的。
+
+没有一键编译。需要 TP 的 GPL 源码包，还要从自己机器上取几个文件，见 [docs/building.md](docs/building.md)（英文）。
 
 ## 许可
 
-本仓库的代码按 **GPL-2.0** 发布（见 `LICENSE`），U-Boot 和内核相关的部分本来就是 GPL。例外和第三方来源见 [NOTICE.md](NOTICE.md)：lwIP 是 BSD 许可；**镜像里的 TP-Link 和高通文件不属于本项目，也不受 GPL 约束**，版权归原公司所有。
+GPL-2.0。镜像里还有 TP-Link 和高通的二进制，那些归他们，不是 GPL，见 [NOTICE.md](NOTICE.md)。
 
-本项目与 TP-Link、高通、OpenWrt 没有关系。
-
-## 致谢
-
-- [1980490718/u-boot-2016](https://github.com/1980490718/u-boot-2016)：恢复页的协议栈、DHCP 处理和界面风格
-- [OpenWrt](https://openwrt.org/)、[lwIP](https://savannah.nongnu.org/projects/lwip/)、[luci-app-fleth](https://github.com/makeding/luci-app-fleth)
+恢复页基于 [1980490718/u-boot-2016](https://github.com/1980490718/u-boot-2016)。
