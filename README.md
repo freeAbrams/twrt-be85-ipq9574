@@ -34,6 +34,8 @@ qca-wifi and the PPE modules are prebuilt .ko files made for exactly this kernel
 
 The other way is a mainline kernel with ath12k. Someone started that for the BE85 in [openwrt#22708](https://github.com/openwrt/openwrt/pull/22708). By the author's own notes SFP+ is missing, 5G signal is very poor and 6G is untested, and the PR hasn't moved since August 2026. With the stock driver all three bands run at full width today, MLO included, and the PPE forwards the traffic instead of the CPU.
 
+The Wi-Fi modules are locked, too. TP-Link fused its own key into the radio chips, so they only take firmware signed by TP-Link. The Qualcomm firmware that ath12k normally uses doesn't start on them, neither on the BE85 (see the PR above) nor on the BE800 ([openwrt#20373](https://github.com/openwrt/openwrt/pull/20373)). The lock is on the chip firmware only, not on the kernel or the driver. ath12k can still work, but the firmware has to come out of the stock image.
+
 The price is an old 5.4 kernel that only changes when TP-Link ships a new one. If the mainline port gets there one day, use that instead.
 
 ## Installing
