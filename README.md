@@ -1,62 +1,62 @@
-# twrt：TP-Link Deco BE85 V2（IPQ9574）的 OpenWrt
+# twrt: OpenWrt for the TP-Link Deco BE85 V2 (IPQ9574)
 
-twrt 的意思是 “TP 的 WRT”。它把 OpenWrt 23.05.5 的用户空间和 LuCI 装到 TP-Link Deco BE85 V2 上，内核和 Wi-Fi、网络驱动沿用原厂固件，所以三频 Wi-Fi 7、MLO 和硬件转发都能用。
+English | [简体中文](README.zh-CN.md)
 
-[English summary](README.en.md)
+twrt stands for "TP's WRT". It puts the OpenWrt 23.05.5 userspace and LuCI on the TP-Link Deco BE85 V2 and keeps the stock kernel, Wi-Fi and network drivers, so tri-band Wi-Fi 7, MLO and hardware offload all work.
 
-> **刷机有风险，请自行承担。** 只在 **Deco BE85 V2、原厂固件 1.3.0** 上做过。硬件版本 V1、V3、BE800、HB810 都不能用这里的镜像。
+> **Flashing is at your own risk.** This has been done on the **Deco BE85 V2 with stock firmware 1.3.0** only. Do not use these images on hardware versions V1 or V3, or on the BE800 or HB810.
 
-## 有什么
+## What you get
 
-- **OpenWrt + LuCI**：Wi-Fi 在 LuCI 里正常设置，支持 320 MHz、160 MHz、WPA3、MLO，可以选日本或美国的射频参数。
-- **uboot2**：自己的第二级引导程序，放在第 2 个系统分区里。**原厂 U-Boot 一个字节都不改**，按住 reset 上电仍然是原厂恢复页。
-- **恢复页**：按住 WPS 上电，电脑用网线连上就能打开 `http://192.168.0.1`。可以更新固件、备份任意分区、看启动日志、输入命令。上传后先检查，确认了才写入。
-- **原厂固件保留在第 1 个系统分区**，随时可以回去。
-- **模拟器**：能在电脑上启动 BE85 的整条启动链（原厂 U-Boot、uboot2、内核、系统），还模拟了闪存和网卡，绝大多数改动都先在这里测。
+- **OpenWrt with LuCI**: Wi-Fi is configured in LuCI as usual, including 320 MHz, 160 MHz, WPA3 and MLO, with Japanese or US radio data.
+- **uboot2**: our own second boot loader stage in the second firmware slot. **The stock U-Boot is not changed by a single byte**; hold reset at power-on and you still get the stock recovery page.
+- **Recovery page**: hold WPS at power-on, connect a computer with a cable and open `http://192.168.0.1`. Update the firmware, back up any partition, read the boot log, type commands. A file is checked first and written only after you confirm.
+- **The stock firmware stays in the first slot**, so you can always go back.
+- **Emulator**: runs the complete boot chain of the BE85 on a PC (stock U-Boot, uboot2, kernel, system) with emulated flash and network card. Nearly every change is tested there first.
 
-## 状态
+## Status
 
-| 内容 | 情况 |
+| Part | State |
 |---|---|
-| 2.4G / 5G 160 MHz / 6G 320 MHz、MLO | 真机可用 |
-| 10G 光口、2.5G 网口、硬件转发、风扇 | 真机可用 |
-| 实测速度 | 6G 320 MHz 手机约 3.3–3.6 Gbit/s，iPhone（160 MHz）2.1 Gbit/s 以上 |
-| 第一版 uboot2 和它的恢复页 | 真机可用 |
-| 新恢复页（20261227-r2 起） | 目前只在模拟器里测过 |
-| 路由模式、PPPoE、MAP-E（fleth） | 没有在真机上测过 |
-| 10G 电口（`eth2`） | 没有测过 |
+| 2.4 GHz, 5 GHz 160 MHz, 6 GHz 320 MHz, MLO | works on hardware |
+| 10G fiber port, 2.5G ports, hardware offload, fans | works on hardware |
+| Measured speed | about 3.3-3.6 Gbit/s to a phone on 6 GHz with 320 MHz, more than 2.1 Gbit/s to an iPhone with 160 MHz |
+| First version of uboot2 and its recovery page | works on hardware |
+| New recovery page (from 20261227-r2) | tested in the emulator only |
+| Router mode, PPPoE, MAP-E (fleth) | not tested on hardware |
+| 10G copper port (`eth2`) | not tested |
 
-已知问题：
-- OpenWrt 23.05.5 自带的 uhttpd 有[严重漏洞 GHSA-788h-w5m4-j5xv](https://github.com/openwrt/uhttpd/security/advisories/GHSA-788h-w5m4-j5xv)，不要让不信任的人访问 LuCI。
-- 无线驱动、内核和 PPE 模块是原厂的闭源或预编译文件，只能跟着原厂版本走。
+Known problems:
+- The uhttpd of OpenWrt 23.05.5 has a [serious hole, GHSA-788h-w5m4-j5xv](https://github.com/openwrt/uhttpd/security/advisories/GHSA-788h-w5m4-j5xv). Keep LuCI away from people you do not trust.
+- The Wi-Fi driver, the kernel and the packet engine modules are closed or prebuilt files of the stock firmware and stay at its version.
 
-## 怎么装
+## Installation
 
-1. 原厂固件没有开放 root，先按 [`tutorial/deco85-ssh-tutorial.tar.gz`](tutorial/) 拿到 SSH。
-2. 按 [docs/install.md](docs/install.md) 备份、写入试用镜像、确认能用以后再长期使用。
+1. The stock firmware gives no root access. Open SSH with [`tutorial/deco85-ssh-tutorial.tar.gz`](tutorial/) (in Chinese).
+2. Follow [docs/install.md](docs/install.md): back up, write the trial image, and keep it once you know that it works.
 
-以后更新、恢复和回到原厂的方法也在 `docs/install.md`。
+Updates, recovery and the way back to the stock firmware are described there too.
 
-## 目录
+## Contents
 
-| 目录 | 内容 |
+| Path | Content |
 |---|---|
-| `build/uboot/` | uboot2 的补丁；`web/` 是恢复页（lwIP、HTTP 服务器、网页） |
-| `build/boot2/` | 打包工具和 uboot2 的测试 |
-| `build/emu/` | QEMU 的 `be85` 机器 |
-| `build/fw/` | OpenWrt 固件：配置、驱动脚本、打包、测试 |
-| `build/nandraw/`、`fw-analysis/scripts/` | 读原始闪存和分析原厂固件的工具 |
-| `docs/` | 安装说明和编译说明 |
+| `build/uboot/` | patches for uboot2; `web/` is the recovery page (lwIP, HTTP server, HTML) |
+| `build/boot2/` | image packer and tests of uboot2 |
+| `build/emu/` | the QEMU machine `be85` |
+| `build/fw/` | the OpenWrt firmware: configuration, driver scripts, packaging, tests |
+| `build/nandraw/`, `fw-analysis/scripts/` | tools to read the raw flash and to analyse the stock firmware |
+| `docs/` | installation and build instructions |
 
-自己编译见 [docs/building.md](docs/building.md)。
+To build it yourself, see [docs/building.md](docs/building.md).
 
-## 许可
+## License
 
-本仓库的代码按 **GPL-2.0** 发布（见 `LICENSE`），U-Boot 和内核相关的部分本来就是 GPL。例外和第三方来源见 [NOTICE.md](NOTICE.md)：lwIP 是 BSD 许可；**镜像里的 TP-Link 和高通文件不属于本项目，也不受 GPL 约束**，版权归原公司所有。
+The code in this repository is released under the **GPL-2.0** (see `LICENSE`); the U-Boot and kernel related parts are GPL anyway. Exceptions and third-party sources are listed in [NOTICE.md](NOTICE.md): lwIP is BSD licensed, and **the TP-Link and Qualcomm files inside the images are not part of this project and not covered by the GPL**. They belong to their owners.
 
-本项目与 TP-Link、高通、OpenWrt 没有关系。
+This project is not affiliated with TP-Link, Qualcomm or OpenWrt.
 
-## 致谢
+## Thanks
 
-- [1980490718/u-boot-2016](https://github.com/1980490718/u-boot-2016)：恢复页的协议栈、DHCP 处理和界面风格
-- [OpenWrt](https://openwrt.org/)、[lwIP](https://savannah.nongnu.org/projects/lwip/)、[luci-app-fleth](https://github.com/makeding/luci-app-fleth)
+- [1980490718/u-boot-2016](https://github.com/1980490718/u-boot-2016): network stack, DHCP handling and look of the recovery page
+- [OpenWrt](https://openwrt.org/), [lwIP](https://savannah.nongnu.org/projects/lwip/), [luci-app-fleth](https://github.com/makeding/luci-app-fleth)

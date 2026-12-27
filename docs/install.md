@@ -1,43 +1,45 @@
-# 安装、更新和恢复
+# Installation, updates and recovery
 
-适用：**Deco BE85 V2，原厂固件 1.3.0**，运行在第 1 个系统分区（slot 0）。镜像从本仓库的 Release 下载。
+English | [简体中文](install.zh-CN.md)
 
-安装时 OpenWrt 只写第 2 个系统分区（`rootfs_1`），原厂固件和原厂 U-Boot 都不动。先装“试用”镜像：它只在下一次开机启动 OpenWrt，之后断电重启又回到原厂固件，满意了再改成长期使用。
+For the **Deco BE85 V2 with stock firmware 1.3.0** running from the first firmware slot (slot 0). Download the images from the releases of this repository.
 
-| 文件 | 用途 |
+The installation writes only the second slot (`rootfs_1`). The stock firmware and the stock U-Boot stay as they are. Install the *trial* image first: it starts OpenWrt at the next start only, every later power-on brings back the stock firmware, until you decide to keep OpenWrt.
+
+| File | Use |
 |---|---|
-| `be85-trial.ubi` | 第一次安装，用这个 |
-| `be85-openwrt.itb` | 以后更新系统，不动 uboot2 |
-| `be85-install.itb` | 更新系统和 uboot2 |
-| `be85-slot.ubi` | 和试用镜像一样，但每次开机都启动 OpenWrt |
-| `SHA256SUMS` | 校验值 |
+| `be85-trial.ubi` | first installation |
+| `be85-openwrt.itb` | later updates of the system, leaves uboot2 alone |
+| `be85-install.itb` | update of the system and uboot2 |
+| `be85-slot.ubi` | like the trial image, but starts OpenWrt every time |
+| `SHA256SUMS` | checksums |
 
-## 1. 准备
+## 1. Preparation
 
-1. **确认原厂恢复页能打开。** 这是 uboot2 万一卡死时不拆机的唯一退路。
-   - 电脑用网线直连 Deco，地址设为 `192.168.0.100`，掩码 `255.255.255.0`。
-   - 拔电，按住 **reset** 再上电，等灯闪过以后变成常亮的绿色再松手。
-   - 打开 `http://192.168.0.1`，**只看，不要上传**，然后断电正常启动。
-   - 打不开就不要继续。
-2. 在 Deco App 里关掉自动更新。装好以后也**不要再用原厂系统在线更新**，它会写另一个分区，把 OpenWrt 擦掉。
-3. 从 TP-Link 官网下载 BE85 V2 的原厂固件存好，恢复页要用。
-4. 按 `tutorial/deco85-ssh-tutorial.tar.gz` 打开 SSH。
+1. **Make sure that the stock recovery page opens.** It is the only way back without opening the case if uboot2 ever hangs.
+   - Connect a PC directly to the Deco, address `192.168.0.100`, mask `255.255.255.0`.
+   - Unplug the Deco, hold **reset**, plug it in, and release the button when the light has stopped changing and stays green.
+   - Open `http://192.168.0.1`. **Only look, upload nothing.** Then unplug and start normally.
+   - If it does not open, do not go on.
+2. Turn off automatic updates in the Deco app. **Never run an online update of the stock firmware afterwards** either: it writes the other slot and erases OpenWrt.
+3. Download the stock firmware of the BE85 V2 from TP-Link and keep it. The stock recovery page needs it.
+4. Open SSH with `tutorial/deco85-ssh-tutorial.tar.gz`.
 
-下面的命令在电脑上运行，把 `ROUTER_IP` 换成 Deco 的地址。
+Run the commands below on a PC. Replace `ROUTER_IP` with the address of the Deco.
 
-## 2. 检查和备份
+## 2. Check and back up
 
 ```sh
 IP=ROUTER_IP
 ssh root@$IP 'cat /proc/cmdline; grep rootfs /proc/mtd; fw_printenv tp_boot_idx; fw_printenv ubi_expansion; df -h /tmp | tail -1'
 ```
 
-全部符合才继续：
-- 命令行里是 `ubi.mtd=rootfs `，**不是** `ubi.mtd=rootfs_1`。否则正在运行的就是第 2 个分区，下面的步骤会把它擦掉。
-- `rootfs_1` 的大小是 `03000000`。它的编号（下面写作 `mtd16`）以你看到的为准。
-- `tp_boot_idx` 没有定义，或者是 0。
+Go on only if all of this is true:
+- The command line contains `ubi.mtd=rootfs ` and **not** `ubi.mtd=rootfs_1`. Otherwise the running system is in the second slot and would be erased.
+- `rootfs_1` has the size `03000000`. Its number is written as `mtd16` below; use the one you see.
+- `tp_boot_idx` is not defined, or 0.
 
-备份会被改动的分区和设备自己的数据，里面有密码，请妥善保存：
+Back up all partitions. The files contain passwords and the data of your unit, keep them safe:
 
 ```sh
 umask 077; mkdir -p be85-backup
@@ -47,7 +49,7 @@ done
 ssh root@$IP cat /proc/mtd > be85-backup/mtd.txt; ls -l be85-backup
 ```
 
-## 3. 写入试用镜像
+## 3. Write the trial image
 
 ```sh
 sha256sum -c SHA256SUMS
@@ -58,68 +60,66 @@ ssh root@$IP 'mtd erase rootfs_1 && mtd write /tmp/be85-trial.ubi rootfs_1; echo
 ssh root@$IP "dd if=/dev/mtd16 bs=131072 count=$((SIZE / 131072)) 2>/dev/null | md5sum"
 ```
 
-三个 md5 必须一样。不一样就从 `mtd erase` 重来，两次都不对就停下：只要没有执行下一步，设备仍然启动原厂固件。
+All three md5 sums must be the same. If not, repeat from `mtd erase`; stop if it fails twice. As long as you have not done the next step, the unit still starts the stock firmware.
 
-不要用原厂自带的 `ubiformat -f`，它在模拟器里只写了第一块却报告成功。
+Do not use the `ubiformat -f` of the stock firmware: in the emulator it wrote only the first block and still reported success.
 
-## 4. 启动试用
+## 4. Start the trial
 
 ```sh
 ssh root@$IP 'fw_setenv tp_boot_idx 1; fw_printenv tp_boot_idx; sync; reboot'
 ```
 
-- 等到绿灯常亮，最多 5 分钟。设备会从你的主路由器拿地址，名字是 `BE85`。
-- 用 `ssh root@地址` 或浏览器打开 LuCI，用户 `root`，没有密码。**马上设一个密码。**
-- Wi-Fi 默认是关的，在 网络 > 无线 里打开。区域（日本 / 美国）在 系统 > Deco BE85 里选，请遵守当地的规定。
-- 还没决定长期使用时，重启前先运行 `fw_setenv boot_once system`，否则会回到原厂固件。
+- Wait until the light is steady green, five minutes at most. The unit gets its address from your router, its name is `BE85`.
+- Use `ssh root@address` or open LuCI in a browser, user `root`, no password. **Set a password at once.**
+- Wi-Fi is off at first; turn it on in Network > Wireless. The region (Japan or US) is in System > Deco BE85. Follow the rules of your country.
+- Before a restart during the trial, run `fw_setenv boot_once system`; otherwise the stock firmware starts.
 
-5 分钟后还找不到设备：拔电再插上，原厂固件会回来。
+If the unit cannot be found after five minutes, unplug it and plug it in again: the stock firmware comes back.
 
-## 5. 决定
+## 5. Decide
 
-| 想要 | 怎么做 |
+| Wish | How |
 |---|---|
-| 长期使用 OpenWrt | 在 OpenWrt 里运行 `fw_setenv boot_target`（后面什么都不写），然后重启 |
-| 先回原厂 | 拔电再插上 |
-| 以后只启动一次原厂 | 恢复页 > 设备 > 只启动一次原厂固件 |
-| 彻底不用了 | 在**原厂系统**里运行 `fw_setenv tp_boot_idx`（后面什么都不写） |
+| Keep OpenWrt | in OpenWrt: `fw_setenv boot_target` (nothing after it), then restart |
+| Back to stock for now | unplug and plug in |
+| Start stock once later on | recovery page > Device > Start stock firmware once |
+| Give up completely | in the **stock** system: `fw_setenv tp_boot_idx` (nothing after it) |
 
-## 6. 更新
+## 6. Updates
 
-原厂固件还在第 1 个分区时，LuCI 里的更新会因为空间不够而拒绝，请用恢复页：
+While the stock firmware is in the first slot, the update in LuCI refuses for lack of space. Use the recovery page:
 
-1. 拔电，按住 **WPS** 再上电，等灯变蓝后松手。
-2. 电脑用网线连 Deco，会自动得到地址。没有的话手动设为 `192.168.0.100`，掩码 `255.255.255.0`。
-3. 打开 `http://192.168.0.1`，选择 `be85-openwrt.itb`，检查通过后点“写入闪存”。设置会保留。
-4. 灯变绿，6 秒后自动重启。
+1. Unplug the unit, hold **WPS**, plug it in, release the button when the light is blue.
+2. Connect a PC with a cable. It gets an address by itself; if not, set `192.168.0.100`, mask `255.255.255.0`.
+3. Open `http://192.168.0.1`, choose `be85-openwrt.itb`, and press "Write to flash" after the check. Your settings are kept.
+4. The light turns green and the unit restarts after 6 seconds.
 
-20261227 和更早的版本是旧恢复页：**上电前就要插好网线**，地址要手动设，写完要手动断电重启。从旧版升级请上传 `be85-install.itb`，这样才会装上新的恢复页。
+Version 20261227 and older have the first recovery page: **the cable must be connected before power-on**, the address must be set by hand, and you restart the unit yourself with a power cycle. When you come from such a version, upload `be85-install.itb`, it brings the new recovery page.
 
-灯的含义：
-
-| 灯 | 含义 |
+| Light | Meaning |
 |---|---|
-| 蓝 | 恢复页，等待上传 |
-| 蓝，闪烁 | 恢复页，没有网线（可以现在插） |
-| 黄 | 正在写入，不要断电 |
-| 绿 | 写入成功 |
-| 红 | 失败，页面仍然可以用，重新上传 |
+| blue | recovery page, ready |
+| blue, blinking | recovery page, no cable (you can connect it now) |
+| yellow | writing, do not disconnect the power |
+| green | written |
+| red | failed; the page still works, upload again |
 
-恢复页没有密码，和它在同一个网段的人都能打开。它发现网络里有别的 DHCP 服务器时，自己不会分配地址。
+The recovery page has no password: everybody on the same network segment can open it. It gives out no addresses when there is another DHCP server on the network.
 
-不用浏览器也可以：
+Without a browser:
 
 ```sh
 curl -H 'X-BE85: 1' --data-binary @be85-openwrt.itb http://192.168.0.1/api/upload
 curl -H 'X-BE85: 1' -X POST http://192.168.0.1/api/flash
 ```
 
-## 7. 出问题时
+## 7. If something goes wrong
 
-| 情况 | 怎么办 |
+| Situation | What to do |
 |---|---|
-| OpenWrt 起不来 | 连续 3 次启动没有成功，uboot2 会自动改为启动原厂固件；也可以按住 WPS 上电，重新上传 |
-| 恢复页也打不开 | 原厂恢复页：按住 reset 上电，上传原厂固件。它恢复第 1 个分区，并从那里启动 |
-| 原厂恢复页也打不开 | 需要拆机，用串口或闪存编程器 |
+| OpenWrt does not start | after three failed starts in a row uboot2 starts the stock firmware by itself; or hold WPS at power-on and upload again |
+| The recovery page does not open either | stock recovery page: hold reset at power-on and upload the stock firmware. It restores the first slot and starts from there |
+| The stock recovery page does not open either | open the case, use the serial console or a flash programmer |
 
-不要设置 `ubi_expansion`，不要擦除 `0:APPSBLENV`：原厂固件没有它就不能自动启动。
+Never set `ubi_expansion` and never erase `0:APPSBLENV`: the stock firmware does not start by itself without it.
