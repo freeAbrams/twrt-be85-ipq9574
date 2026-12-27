@@ -12,19 +12,27 @@ TP-Link's U-Boot is not touched. It loads a second U-Boot from slot 1 (called ub
 
 ## Does it work?
 
-Running as an AP:
+Tested on hardware, as an AP:
 
-- 2.4G, 5G at 160 MHz, 6G at 320 MHz
-- SFP+ at 10G, PPE offload, fan control
-- a 2.5G port, though the card on the other end was only 1G
-- 3.3 to 3.6 Gbps on 6G with a 320 MHz phone, a bit over 2.1 Gbps with an iPhone
-- the recovery page: 45 MB/s upload, a dump of the whole flash in 15 s
-- MLO connects, but on the one phone that really uses both links it was slower than plain 6G
+- 2.4G
+- 5G, 160 MHz
+- 6G, 320 MHz
+- WPA2, WPA3
+- MLO, 5G + 6G
+- JP / US region
+- LuCI
+- 10G SFP+
+- 2.5G RJ45, at 1G speed
+- PPE hardware offload
+- Fan control
+- Recovery page: flashing, partition backup, console
 
-Not tried on real hardware:
+Speed on 6G: 3.3 to 3.6 Gbps at 320 MHz, 2.1 Gbps at 160 MHz.
 
-- router mode, PPPoE, MAP-E ([fleth](https://github.com/makeding/luci-app-fleth) is included)
-- the 10G RJ45 port
+Not tested:
+
+- Router mode, PPPoE, MAP-E ([fleth](https://github.com/makeding/luci-app-fleth))
+- 10G RJ45
 
 uhttpd in 23.05.5 has a hole that gives root to anyone who can reach LuCI ([GHSA-788h-w5m4-j5xv](https://github.com/openwrt/uhttpd/security/advisories/GHSA-788h-w5m4-j5xv)). It's not fixed here yet, so don't let strangers near it.
 

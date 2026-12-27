@@ -12,18 +12,26 @@ TP-Link Deco BE85 V2（IPQ9574）的 OpenWrt 23.05.5。TWRT 就是 TP 的 WRT。
 
 ## 能用吗
 
-当 AP 用，这些是好的：
+真机测过，当 AP 用：
 
-- 2.4G，5G 160 MHz，6G 320 MHz
-- SFP+ 10G，PPE 硬件转发，风扇控制
-- 2.5G 口，不过对面插的是 1G 网卡
-- 6G 测速：320 MHz 的手机 3.3 到 3.6 Gbps，iPhone 2.1 Gbps 出头
-- 恢复页：上传 45 MB/s，备份整片闪存 15 秒
-- MLO 能连，但唯一一台真正双链路同时跑的手机，速度反而不如只连 6G
+- 2.4G
+- 5G，160 MHz
+- 6G，320 MHz
+- WPA2、WPA3
+- MLO，5G + 6G
+- 日本 / 美国区域
+- LuCI
+- 10G SFP+
+- 2.5G 电口（1G 速率）
+- PPE 硬件转发
+- 风扇控制
+- 恢复页：刷机、备份分区、终端
 
-这些还没在真机上试过：
+6G 测速：320 MHz 3.3 到 3.6 Gbps，160 MHz 2.1 Gbps。
 
-- 路由模式、PPPoE、MAP-E（带了 [fleth](https://github.com/makeding/luci-app-fleth)）
+没测过：
+
+- 路由模式、PPPoE、MAP-E（[fleth](https://github.com/makeding/luci-app-fleth)）
 - 10G 电口
 
 23.05.5 的 uhttpd 有个洞，能打开 LuCI 的人就能拿到 root（[GHSA-788h-w5m4-j5xv](https://github.com/openwrt/uhttpd/security/advisories/GHSA-788h-w5m4-j5xv)）。这里还没修，别让外人碰到 LuCI。
