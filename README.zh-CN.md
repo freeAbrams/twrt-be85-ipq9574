@@ -18,13 +18,13 @@ TP-Link Deco BE85 V2（IPQ9574）的 OpenWrt 23.05.5。TWRT 就是 TP 的 WRT。
 - SFP+ 10G，PPE 硬件转发，风扇控制
 - 2.5G 口，不过对面插的是 1G 网卡
 - 6G 测速：320 MHz 的手机 3.3 到 3.6 Gbps，iPhone 2.1 Gbps 出头
+- 恢复页：上传 45 MB/s，备份整片闪存 15 秒
 - MLO 能连，但唯一一台真正双链路同时跑的手机，速度反而不如只连 6G
 
 这些还没在真机上试过：
 
 - 路由模式、PPPoE、MAP-E（带了 [fleth](https://github.com/makeding/luci-app-fleth)）
 - 10G 电口
-- 20261227-r2 的新恢复页，只在 QEMU 里跑过
 
 23.05.5 的 uhttpd 有个洞，能打开 LuCI 的人就能拿到 root（[GHSA-788h-w5m4-j5xv](https://github.com/openwrt/uhttpd/security/advisories/GHSA-788h-w5m4-j5xv)）。这里还没修，别让外人碰到 LuCI。
 
@@ -46,7 +46,7 @@ qca-wifi 和 PPE 那几个模块是编译好的 .ko，只能配这个内核用�
 
 ## 恢复
 
-按住 WPS 上电，网线接电脑，打开 http://192.168.0.1。可以刷固件、备份分区、看启动日志、敲 U-Boot 命令。
+按住 WPS 上电，用网线把电脑接到电口（光口在引导程序里不通），打开 http://192.168.0.1。可以刷固件、备份分区、看启动日志、敲 U-Boot 命令。
 
 按住 reset 上电进的是 TP 自己的恢复页，slot 1 全坏了也能用。
 

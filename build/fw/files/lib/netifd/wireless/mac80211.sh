@@ -425,18 +425,32 @@ mlo_conf() {	# all links of the group that exist now
 	echo "mld_link_macs=$macs${N}mld_link_ids=$ids${N}mld_mac_addr=$mld"
 }
 
+# netifd kills the teardown of a radio when it is restarted itself: forget links that no longer exist, otherwise the first
+# radio does not wait for the others.
+mlo_prune() {
+	local f id mac dev mld
+
+	for f in "$RUN"/mlo/*/wifi*; do
+		[ -f "$f" ] || continue
+		read -r id mac dev mld < "$f"
+		[ -d "/sys/class/net/$dev" ] && [ -f "/var/run/hostapd-$dev.conf" ] || rm -f "$f" "${f%/*}/pending.${f##*/}"
+	done
+}
+
 # All links must exist before the first one starts, as in the stock firmware: the driver brings up the links of an MLD
 # together.  The radio that comes last starts the others; if one does not come, the rest starts without it.
 mlo_wait() {
 	[ -n "$mlo_group" ] && [ -f "$RUN/mlo/$mlo_group/$radio_dev" ] || return 1
 	[ "$(ls "$RUN/mlo/$mlo_group" | grep -c '^wifi')" -lt "$(mlo_members "$mlo_group")" ] || return 1
-	: > "$RUN/mlo/$mlo_group/pending.$radio_dev"
+	local id
+	id="$(cut -d' ' -f1 /proc/uptime)"	# a timer from before a restart must not act on a new wait
+	echo "$id" > "$RUN/mlo/$mlo_group/pending.$radio_dev"
 	log "$ifname waits for the other links of MLO group $mlo_group"
 	(
 		exec > /dev/null 2>&1 9>&-	# without the lock of the setup, which goes on
 		sleep "${MLO_TIMEOUT:-60}"
 		wlan_lock
-		[ -f "$RUN/mlo/$mlo_group/pending.$radio_dev" ] && {
+		[ "$(cat "$RUN/mlo/$mlo_group/pending.$radio_dev" 2>/dev/null)" = "$id" ] && {
 			rm -f "$RUN/mlo/$mlo_group/pending.$radio_dev"
 			log "MLO group $mlo_group is incomplete, starting $ifname alone"
 			wpa_global $HOSTAPD_GLOBAL "ADD bss_config=$ifname:/var/run/hostapd-$ifname.conf"
@@ -529,23 +543,30 @@ vif_start() {
 	wireless_add_vif "$1" "$ifname"
 }
 
-# (re)start the links of an MLD on the other radios, now that this one is there
+# (Re)start the links of an MLD on the other radios, now that this one is there.  When the driver stops one link it stops the
+# whole MLD: if a link was already running, all of them start again, this radio's first.
 mlo_refresh() {
-	local g f id mac dev mld conf new
+	local g f id mac dev mld conf new own others running
 
 	for g in "$RUN"/mlo/*; do
 		[ -f "$g/$radio_dev" ] && [ ! -f "$g/pending.$radio_dev" ] || continue
 		new="$(mlo_conf "${g##*/}")"
+		own= others= running=
 		for f in "$g"/wifi*; do
-			[ "$f" = "$g/$radio_dev" ] && continue
 			[ -f "$f" ] || continue
 			read -r id mac dev mld < "$f"
 			conf="/var/run/hostapd-$dev.conf"
 			[ -f "$conf" ] && [ -d "/sys/class/net/$dev" ] || continue
+			[ "$f" = "$g/$radio_dev" ] && { own="$dev"; continue; }
 			{ grep -v '^mld_' "$conf"; echo "$new"; } > "$conf.new" && chmod 600 "$conf.new" && mv "$conf.new" "$conf"
-			[ -f "$g/pending.${f##*/}" ] || wpa_global $HOSTAPD_GLOBAL "REMOVE $dev" > /dev/null
+			[ -f "$g/pending.${f##*/}" ] || running="$running $dev"
 			rm -f "$g/pending.${f##*/}"
-			wpa_global $HOSTAPD_GLOBAL "ADD bss_config=$dev:$conf" > /dev/null
+			others="$others $dev"
+		done
+		[ -n "$others" ] || continue
+		[ -n "$running" ] && for dev in $running $own; do wpa_global $HOSTAPD_GLOBAL "REMOVE $dev" > /dev/null; done
+		for dev in ${running:+$own} $others; do
+			wpa_global $HOSTAPD_GLOBAL "ADD bss_config=$dev:/var/run/hostapd-$dev.conf" > /dev/null
 			ip link set dev "$dev" up
 		done
 	done
@@ -618,6 +639,7 @@ drv_mac80211_setup() {
 
 	wlan_lock
 	radio_down
+	mlo_prune
 	channel_setup
 	json_select config
 	radio_setup

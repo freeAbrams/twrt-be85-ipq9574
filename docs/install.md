@@ -91,9 +91,11 @@ If the unit cannot be found after five minutes, unplug it and plug it in again: 
 While the stock firmware is in the first slot, the update in LuCI refuses for lack of space. Use the recovery page:
 
 1. Unplug the unit, hold **WPS**, plug it in, release the button when the light is blue.
-2. Connect a PC with a cable. It gets an address by itself; if not, set `192.168.0.100`, mask `255.255.255.0`.
+2. Connect a PC with a cable to one of the RJ45 ports. The SFP+ port does not work here. The PC gets an address by itself; if not, set `192.168.0.100`, mask `255.255.255.0`.
 3. Open `http://192.168.0.1`, choose `be85-openwrt.itb`, and press "Write to flash" after the check. Your settings are kept.
-4. The light turns green and the unit restarts after 6 seconds.
+4. The light turns green and the unit restarts after 6 seconds. You can close the page once writing has started.
+
+Instead of holding WPS you can run `fw_setenv boot_once recovery; reboot` in OpenWrt.
 
 Version 20261227 and older have the first recovery page: **the cable must be connected before power-on**, the address must be set by hand, and you restart the unit yourself with a power cycle. When you come from such a version, upload `be85-install.itb`, it brings the new recovery page.
 

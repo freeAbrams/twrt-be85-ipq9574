@@ -18,13 +18,13 @@ Running as an AP:
 - SFP+ at 10G, PPE offload, fan control
 - a 2.5G port, though the card on the other end was only 1G
 - 3.3 to 3.6 Gbps on 6G with a 320 MHz phone, a bit over 2.1 Gbps with an iPhone
+- the recovery page: 45 MB/s upload, a dump of the whole flash in 15 s
 - MLO connects, but on the one phone that really uses both links it was slower than plain 6G
 
 Not tried on real hardware:
 
 - router mode, PPPoE, MAP-E ([fleth](https://github.com/makeding/luci-app-fleth) is included)
 - the 10G RJ45 port
-- the new recovery page in 20261227-r2, which has only run in QEMU
 
 uhttpd in 23.05.5 has a hole that gives root to anyone who can reach LuCI ([GHSA-788h-w5m4-j5xv](https://github.com/openwrt/uhttpd/security/advisories/GHSA-788h-w5m4-j5xv)). It's not fixed here yet, so don't let strangers near it.
 
@@ -46,7 +46,7 @@ The first image boots OpenWrt once. Pull the plug and you're back on stock, so h
 
 ## Recovery
 
-Hold WPS while plugging in the power, connect a PC and open http://192.168.0.1. You can flash an image, dump partitions, read the boot log and run U-Boot commands.
+Hold WPS while plugging in the power, connect a PC to an RJ45 port (SFP+ is dead in the boot loader) and open http://192.168.0.1. You can flash an image, dump partitions, read the boot log and run U-Boot commands.
 
 Hold reset instead and you get TP-Link's own recovery page. That one works even if everything in slot 1 is broken.
 

@@ -1,7 +1,6 @@
 # BE85 second stage (uboot2)
 
-Status 2026-12-27: the version without the new recovery page runs on the real unit (firmware 20261227). The new page was tested in the
-emulator only (`build/emu`).
+Status 2026-12-27: runs on the real unit including the new recovery page (firmware 20261227-r3). The SFP+ port does not work in the boot loader, use RJ45.
 
 ## Boot chain
 stock U-Boot (never modified) -> UBI volume `kernel` of the slot chosen by `tp_boot_idx` = uboot2 -> own system or stock firmware.

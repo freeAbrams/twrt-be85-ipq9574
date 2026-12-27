@@ -137,7 +137,7 @@ async function api(path,o){const r=await fetch(path,o);let j;try{j=await r.json(
 const post=(p,b)=>api('/api/'+p,{method:'POST',headers:{'X-BE85':'1'},body:b||''});
 const why=w=>w=='busy'?t('busy'):w=='backup'?t('backupbusy'):t('err')+' '+w;
 function meter(p,s){$('prog').hidden=false;$('fill').style.width=p+'%';$('prog').firstChild.setAttribute('aria-valuenow',Math.round(p));$('ptext').textContent=s}
-function result(...k){$('result').replaceChildren(...k)}
+function result(...k){$('result').replaceChildren(...k.filter(x=>x!=null))}
 function reset(){phase='idle';$('prog').hidden=true;$('drop').hidden=false;$('file').value='';$('fname').textContent=t('pick2');result()}
 async function lastlog(){try{const r=await fetch('/api/log?since=0'),a=(await r.text()).split('\n').filter(l=>l.startsWith('be85: ')).map(l=>l.slice(6));return a.slice(a.findLastIndex(l=>l.startsWith('received '))+1).slice(-6).join('\n')}catch(e){return''}}
 async function choose(f){
