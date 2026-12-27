@@ -4,11 +4,11 @@
 
 TP-Link Deco BE85 V2（IPQ9574）的 OpenWrt 23.05.5。TWRT 就是 TP 的 WRT。
 
-内核还是 TP 原厂的 5.4.213，无线驱动（qca-wifi）和 PPE 模块也是原厂的，只有用户空间换成了 OpenWrt。[原因在下面](#为什么留着原厂内核和-qca-wifi)。
+内核还是 TP 原厂的 5.4.213（QSDK 12.5），无线驱动（qca-wifi）和 PPE 模块也是原厂的，只有用户空间换成了 OpenWrt。[原因在下面](#为什么不用主线内核qsdk)。
 
 原厂 U-Boot 没动过。它从 slot 1 加载另一个 U-Boot（这里叫 uboot2），再由 uboot2 启动 OpenWrt。原厂固件还在 slot 0，可以切回去。
 
-**只支持 Deco BE85 V2，从原厂 1.3.0 刷。** 目前只在一台机器上跑过。V1、V3、BE800、HB810 都不要刷，刷砖自负。
+**只支持 Deco BE85 V2，从原厂 1.3.0（Build 26090112）刷。** 不要升级原厂固件，1.3.1 起镜像加密。目前只在一台机器上跑过。V1、V3、BE800、HB810 都不要刷，刷砖自负。
 
 ## 能用吗
 
@@ -19,7 +19,7 @@ TP-Link Deco BE85 V2（IPQ9574）的 OpenWrt 23.05.5。TWRT 就是 TP 的 WRT。
 - 6G，320 MHz
 - WPA2、WPA3
 - MLO，5G + 6G
-- 日本 / 美国区域
+- 日本 / 美国区域，请遵守所在区域的功率规定
 - LuCI
 - 10G SFP+
 - 2.5G 电口（1G 速率）
@@ -27,30 +27,30 @@ TP-Link Deco BE85 V2（IPQ9574）的 OpenWrt 23.05.5。TWRT 就是 TP 的 WRT。
 - 风扇控制
 - 恢复页：刷机、备份分区、终端
 
-6G 测速：320 MHz 3.3 到 3.6 Gbps，160 MHz 2.1 Gbps。
+6G 测速：320 MHz 3.3 到 3.6 Gbps（8gen3），160 MHz 2.1 Gbps（iPhone Duo）。
 
 没测过：
 
-- 路由模式、PPPoE、MAP-E（[fleth](https://github.com/makeding/luci-app-fleth)）
+- NAT、防火墙、PPPoE、MAP-E（[fleth](https://github.com/makeding/luci-app-fleth)）
 - 10G 电口
 
-23.05.5 的 uhttpd 有个洞，能打开 LuCI 的人就能拿到 root（[GHSA-788h-w5m4-j5xv](https://github.com/openwrt/uhttpd/security/advisories/GHSA-788h-w5m4-j5xv)）。这里还没修，别让外人碰到 LuCI。
+23.05.5 的 uhttpd 有漏洞（[GHSA-788h-w5m4-j5xv](https://github.com/openwrt/uhttpd/security/advisories/GHSA-788h-w5m4-j5xv)），局域网里不用登录就能拿到 root。OpenWrt 25.12.7 才修，这里还没修，不要开放到公网和访客网络。
 
-## 为什么留着原厂内核和 qca-wifi
+## 为什么不用主线内核/QSDK
 
-qca-wifi 和 PPE 那几个模块是编译好的 .ko，只能配这个内核用。换内核，这两样就都没了。
+qca-wifi 和 PPE 模块是编译好的 .ko，只能配原厂内核。用原厂驱动，三个频段现在就能跑满频宽，MLO 也有，转发走 PPE，不占 CPU。
 
-另一条路是主线内核加 ath12k，BE85 有人开了头：[openwrt#22708](https://github.com/openwrt/openwrt/pull/22708)。按作者自己的记录，SFP+ 还没做，5G 信号很差，6G 没测，2026 年 8 月之后也没再更新。用原厂驱动，三个频段现在就能跑满频宽，MLO 也有，转发走 PPE，不占 CPU。
+QSDK 的通用驱动用不了。TP 在无线芯片里烧了 fuse，只认 TP 签过名的固件，对应指定版本的驱动。
 
-另外 TP 的 WiFi 模组有锁。无线芯片里烧了 TP 自己的密钥，只认 TP 签过名的固件，ath12k 平时用的高通固件在上面起不来，BE85（见上面的 PR）和 BE800（[openwrt#20373](https://github.com/openwrt/openwrt/pull/20373)）都有人试过。锁的只是芯片固件，不管内核和驱动，所以 ath12k 还是有戏，只是固件得从原厂系统里拿。
+主线的 ath12k 也卡在这里，高通的固件起不来，得从原厂系统里拿，BE85（[openwrt#22708](https://github.com/openwrt/openwrt/pull/22708)）和 BE800（[openwrt#20373](https://github.com/openwrt/openwrt/pull/20373)）都有人试过。按 BE85 那个 PR 作者自己的记录，SFP+ 还没做，5G 信号很差，6G 没测，2026 年 8 月之后没再更新。
 
-代价是内核停在 5.4，TP 不更新它就不更新。哪天主线能用了，直接用主线就好。
+代价是内核停在 5.4。
 
 ## 安装
 
-原厂没有 root，先照 [tutorial/deco85-ssh-tutorial.tar.gz](tutorial/) 开 SSH，再看 [docs/install.zh-CN.md](docs/install.zh-CN.md)。
+原厂没有 root，先照 [tutorial/deco85-ssh-tutorial.tar.gz](tutorial/) 开 SSH。原理是 ksmbd 的符号链接能穿到根目录，覆盖 /tmp 里的 LuCI 缓存，让 LuCI 以 root 执行里面的 Lua。开好以后看 [docs/install.zh-CN.md](docs/install.zh-CN.md)。
 
-第一次刷的镜像只会启动一次 OpenWrt，拔电重插就回到原厂。先看看好不好用，再决定留不留。
+第一次刷 [Releases](https://github.com/freeAbrams/twrt-be85-ipq9574/releases) 里的 `be85-trial.ubi`，它只启动一次 OpenWrt，拔电重插就回到原厂。先看看好不好用，再决定留不留。
 
 ## 恢复
 
@@ -71,6 +71,10 @@ docs          安装和编译说明
 QEMU 机器能用闪存备份直接启动没改过的原厂固件，连闪存控制器都模拟了。大部分东西是对着它写的，更新到一半断电的测试也是在里面跑的。
 
 没有一键编译。需要 TP 的 GPL 源码包，还要从自己机器上取几个文件，见 [docs/building.md](docs/building.md)（英文）。
+
+## 反馈
+
+有问题提 [issue](https://github.com/freeAbrams/twrt-be85-ipq9574/issues)，请带上硬件版本和原厂固件版本。
 
 ## 许可
 
