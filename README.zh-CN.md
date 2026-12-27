@@ -1,6 +1,6 @@
-# twrt：TP-Link Deco BE85 V2（IPQ9574）的 OpenWrt
+# TWRT：TP-Link Deco BE85 V2（IPQ9574）的 OpenWrt
 
-twrt 的意思是 “TP 的 WRT”。它把 OpenWrt 23.05.5 的用户空间和 LuCI 装到 TP-Link Deco BE85 V2 上，内核和 Wi-Fi、网络驱动沿用原厂固件，所以三频 Wi-Fi 7、MLO 和硬件转发都能用。
+TWRT 的意思是 “TP 的 WRT”。它把 OpenWrt 23.05.5 的用户空间和 LuCI 装到 TP-Link Deco BE85 V2 上，内核和 Wi-Fi、网络驱动沿用原厂固件，所以三频 Wi-Fi 7、MLO 和硬件转发都能用。
 
 [English](README.md) | 简体中文
 
