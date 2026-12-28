@@ -1,5 +1,5 @@
 diff --git a/iwinfo_nl80211.c b/iwinfo_nl80211.c
-index 4dedff4..1d24a0d 100644
+index 4dedff4..5ba7224 100644
 --- a/iwinfo_nl80211.c
 +++ b/iwinfo_nl80211.c
 @@ -807,6 +807,9 @@ nla_put_failure:
@@ -65,7 +65,7 @@ index 4dedff4..1d24a0d 100644
 +			if (sta[k].signal)
 +				r->rssi = ((r->rssi * r->rssi_samples) + sta[k].signal) / (r->rssi_samples + 1), r->rssi_samples++;
 +			if (sta[k].tx_rate.rate)
-+				r->rate = ((r->rate * r->rate_samples) + sta[k].tx_rate.rate) / (r->rate_samples + 1), r->rate_samples++;
++				r->rate = ((r->rate * r->rate_samples) + sta[k].tx_rate.rate / 100) / (r->rate_samples + 1), r->rate_samples++;
 +		}
 +	}
  }
@@ -161,6 +161,19 @@ index 4dedff4..1d24a0d 100644
  	/* Failed to obtain hardware PCI/USB IDs... */
  	if (id->vendor_id == 0 && id->device_id == 0 &&
  	    id->subsystem_vendor_id == 0 && id->subsystem_device_id == 0)
+diff --git a/iwinfo_nl80211.h b/iwinfo_nl80211.h
+index 2dff08b..543ef46 100644
+--- a/iwinfo_nl80211.h
++++ b/iwinfo_nl80211.h
+@@ -58,7 +58,7 @@ struct nl80211_group_conveyor {
+ };
+ 
+ struct nl80211_rssi_rate {
+-	int16_t rate;
++	int rate;	/* 100 kbit/s; int16_t would end at 3.2 Gbit/s */
+ 	int rate_samples;
+ 	int8_t  rssi;
+ 	int rssi_samples;
 diff --git a/iwinfo_qca.h b/iwinfo_qca.h
 new file mode 100644
 index 0000000..9f66c98
