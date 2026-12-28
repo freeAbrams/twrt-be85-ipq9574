@@ -176,10 +176,10 @@ index 2dff08b..543ef46 100644
  	int rssi_samples;
 diff --git a/iwinfo_qca.h b/iwinfo_qca.h
 new file mode 100644
-index 0000000..9f66c98
+index 0000000..bd6e928
 --- /dev/null
 +++ b/iwinfo_qca.h
-@@ -0,0 +1,219 @@
+@@ -0,0 +1,228 @@
 +/*
 + * Station data of the Qualcomm driver (qca-wifi).  It is a cfg80211 driver, but answers NL80211_CMD_GET_STATION with an
 + * empty list.  Rates and signal come from "wlanconfig <if> list sta", counters from the control socket of hostapd.
@@ -293,13 +293,22 @@ index 0000000..9f66c98
 +
 +static void qca_hostapd_sta(int s, struct iwinfo_assoclist_entry *e)
 +{
-+	char buf[4096], *l, *save, *v;
++	char buf[4096], ask[32], *l, *save, *v;
 +	int n;
 +
-+	n = snprintf(buf, sizeof(buf), "STA %02x:%02x:%02x:%02x:%02x:%02x", e->mac[0], e->mac[1], e->mac[2], e->mac[3], e->mac[4], e->mac[5]);
-+	if (send(s, buf, n, 0) != n || (n = recv(s, buf, sizeof(buf) - 1, 0)) <= 0)
++	n = snprintf(ask, sizeof(ask), "STA %02x:%02x:%02x:%02x:%02x:%02x", e->mac[0], e->mac[1], e->mac[2], e->mac[3], e->mac[4], e->mac[5]);
++	if (send(s, ask, n, 0) != n)
 +		return;
-+	buf[n] = 0;
++	/* In rpcd the end of wlanconfig (SIGCHLD) interrupts the first recv().  The answer still comes; left in the socket,
++	 * it would be taken for the next station.  So wait on, and take only an answer about this station. */
++	do {
++		n = recv(s, buf, sizeof(buf) - 1, 0);
++		if (n < 0 && errno == EINTR)
++			continue;
++		if (n <= 0 || !strncmp(buf, "FAIL", 4))
++			return;
++		buf[n] = 0;
++	} while (n < 0 || strncasecmp(buf, ask + 4, 17));
 +	for (l = strtok_r(buf, "\n", &save); l; l = strtok_r(NULL, "\n", &save)) {
 +		if (!(v = strchr(l, '=')))
 +			continue;
