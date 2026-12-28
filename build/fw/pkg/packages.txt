@@ -8,3 +8,6 @@ uhttpd uhttpd-mod-ubus rpcd rpcd-mod-file rpcd-mod-rpcsys rpcd-mod-ucode cgi-io 
 luci-base luci-mod-admin-full luci-theme-bootstrap luci-proto-ppp luci-proto-ipv6 luci-app-firewall luci-app-opkg
 luci-i18n-base-zh-cn luci-i18n-firewall-zh-cn luci-i18n-opkg-zh-cn
 be85-kernel be85-vendor be85-wifi luci-proto-fleth
+luci-proto-wireguard miniupnpd-iptables luci-app-upnp luci-app-wol px5g-mbedtls
+luci-i18n-upnp-zh-cn luci-i18n-wol-zh-cn luci-i18n-base-ja luci-i18n-firewall-ja luci-i18n-opkg-ja luci-i18n-upnp-ja luci-i18n-wol-ja
+openssh-sftp-server ip-bridge iperf3 tcpdump-mini htop nano curl

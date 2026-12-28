@@ -1,0 +1,7 @@
+{
+	"luci-be85-fan": {
+		"description": "Deco BE85 fan",
+		"read": { "file": { "/usr/sbin/fan status": [ "exec" ] } },
+		"write": { "file": { "/usr/sbin/fan auto": [ "exec" ], "/usr/sbin/fan [0-3]": [ "exec" ], "/usr/sbin/fan limits *": [ "exec" ] } }
+	}
+}

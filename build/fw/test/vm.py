@@ -41,11 +41,13 @@ def edit(r):
     p = '/lib/preinit/80_mount_root'; s = open(r + p).read(); w(p, s.replace('\tmount_root\n', '\tmount_root ram\n').rstrip('\n'))      # overlay in RAM
     if not os.path.exists(KEY): subprocess.run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', KEY], check=True)
     shutil.copy(KEY + '.pub', r + '/etc/dropbear/authorized_keys'); os.chmod(r + '/etc/dropbear/authorized_keys', 0o600)
+    w('/lib/preinit/81_be85_factory', 'be85_factory() { echo bc:07:1d:00:00:68 > /tmp/sysinfo/be85_mac; }\nboot_hook_add preinit_main be85_factory')      # there is no factory partition
+    w('/etc/uci-defaults/99_vm', '#!/bin/sh\nuci set network.lan.gateway=192.168.1.2; uci commit network; exit 0')      # connections from outside need a way back
     # stands in for /etc/init.d/qca-wifi
     w('/etc/init.d/qca-wifi', r'''#!/bin/sh /etc/rc.common
 START=30
 start() {
-	echo bc:07:1d:00:00:68 > /tmp/sysinfo/be85_mac; echo JP > /tmp/sysinfo/be85_region
+	echo JP > /tmp/sysinfo/be85_region
 	for m in compat cfg80211 cmac mac80211; do insmod $m; done; insmod mac80211_hwsim radios=4
 	i=0; for b in 2 5 6; do d=/fs/class/net/wifi$i; mkdir -p $d/phy80211; echo "${b}GHz/" > $d/supported_bands; echo 02:be:85:00:00:0$i > $d/address; i=$((i+1)); echo phy$i > $d/phy80211/name; ip link add wifi$((i-1)) type dummy; done
 	for w in 1 2 3; do iw.real dev wlan$w del; done; iw.real reg set DE
@@ -61,7 +63,7 @@ class VM(Emu):
         img = image(); subprocess.run(['docker', 'rm', '-f', 'be85vm'], capture_output=True)
         a = ['docker', 'run', '--rm', '-i', '--name', 'be85vm', '-p', '127.0.0.1:%d:8080' % HTTP, '-p', '127.0.0.1:%d:2222' % SSH, '-v', K + ':/kernel:ro', '-v', os.path.abspath(img) + ':/root.sqfs:ro', 'be85/qemu',
             'qemu-system-aarch64', '-M', 'virt', '-cpu', 'cortex-a57', '-accel', 'tcg,thread=multi', '-smp', '4', '-m', '768', '-nographic', '-no-reboot', '-kernel', '/kernel', '-append', 'root=/dev/vda rootfstype=squashfs console=ttyAMA0 be85.layout=merged be85.slot=1',
-            '-drive', 'file=/root.sqfs,format=raw,if=none,id=d0,readonly=on', '-device', 'virtio-blk-device,drive=d0', '-netdev', 'user,id=n0,hostfwd=tcp::8080-:80,hostfwd=tcp::2222-:22', '-device', 'virtio-net-device,netdev=n0']
+            '-drive', 'file=/root.sqfs,format=raw,if=none,id=d0,readonly=on', '-device', 'virtio-blk-device,drive=d0', '-netdev', 'user,id=n0,net=192.168.1.0/24,host=192.168.1.2,hostfwd=tcp::8080-192.168.1.1:80,hostfwd=tcp::2222-192.168.1.1:22', '-device', 'virtio-net-device,netdev=n0']
         self.name = name; self.p = subprocess.Popen(a, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT); self.buf = self.log = ''; self.pos = 0; self.t0 = time.time()
     def kill(self): subprocess.run(['docker', 'kill', 'be85vm'], capture_output=True); super().kill()
 if __name__ == '__main__':

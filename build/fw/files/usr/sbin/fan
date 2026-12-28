@@ -1,0 +1,114 @@
+#!/bin/sh
+# Fan of the BE85:  fan [status] | fan auto | fan 0|1|2|3 | fan limits UP1 DOWN1 UP2 DOWN2 UP3 DOWN3
+#   auto    main_fanctrl follows the temperatures of CPU, radios and 10G port
+#   0-3     fixed level, 0 = off, kept over reboots.  Above UP3 the fan still runs at full speed.
+#   limits  degrees Celsius: a level starts above UP and is left below DOWN, the same for all sensors
+D=/sys/devices/platform/soc/soc:fans
+CONF=/etc/fan_config.json
+
+# three control lines, low = on; same patterns as main_fanctrl
+lines() {
+	case $1 in 0) set -- 1 1 1;; 1) set -- 0 1 0;; 2) set -- 1 0 0;; 3) set -- 0 0 0;; esac
+	echo $1 > $D/fan1; echo $2 > $D/fan2; echo $3 > $D/fan3
+}
+
+# the fan* files cannot be read back, the pin controller can
+level() {
+	case $(awk '$1 ~ /^gpio[678]$/ { v[$1] = ($4 == "high") } END { print v["gpio8"] v["gpio7"] v["gpio6"] }' /sys/kernel/debug/gpio) in
+		111) echo 0;; 010) echo 1;; 100) echo 2;; 000) echo 3;; *) echo '?';;
+	esac
+}
+
+mode() {
+	local m=$(uci -q get be85.fan.level)
+	case $m in [0-3]) echo $m;; *) echo auto;; esac
+}
+
+# degrees Celsius; a CPU sensor that cannot be read counts as too hot
+temps() {
+	local i t
+	t=$(sort -n /sys/class/thermal/thermal_zone*/temp 2> /dev/null | tail -n 1)
+	echo "cpu: $((${t:-999000} / 1000))"
+	[ "$(cat /tmp/qca-wifi.state 2> /dev/null)" = done ] && for i in 0 1 2; do
+		t=$(thermaltool -i wifi$i -get 2> /dev/null | sed -n 's/.*sensor temperature: *\([0-9]*\).*/\1/p')
+		[ -n "$t" ] && echo "radio$i: $t"
+	done
+	# 10G PHY, register 1e.c820 in 1/256 degrees; 0xffff = no answer
+	t=$(ssdk_sh debug phy get 0 0x401ec820 2> /dev/null | sed -n 's/.*\[Data\]:\(0x[0-9a-f]*\).*/\1/p')
+	t=$((${t:-0xffff} >> 8)); [ $t -gt 0 ] && [ $t -lt 150 ] && echo "phy: $t"
+}
+
+# The speed signals are inputs of gpio-keys (GPIO 11 and 13), every edge is an interrupt.
+# Two pulses, i.e. four edges, per turn is the usual value for fans; not checked with a tachometer.
+edges() {
+	awk '$NF == "soc:gpio_keys" && ($7 == 11 || $7 == 13) { print $2 + $3 + $4 + $5 }' /proc/interrupts
+	cut -d ' ' -f 1 /proc/uptime
+}
+
+limits() {
+	local n
+	for n in one two three; do
+		jsonfilter -i $CONF -e @.param.cpu_highthreshold_$n -e @.param.cpu_lowthreshold_$n
+	done | xargs
+}
+
+set_limits() {
+	local v n
+
+	[ $# = 6 ] || { echo "six values are needed" >&2; return 1; }
+	for v; do
+		# 105 is the highest value of the stock firmware for the 10G port
+		case $v in ''|*[!0-9]*|0*|????*) false;; *) [ $v -ge 30 ] && [ $v -le 105 ];; esac ||
+			{ echo "Temperatures must be whole numbers from 30 to 105." >&2; return 1; }
+	done
+	[ $2 -lt $1 ] && [ $4 -lt $3 ] && [ $6 -lt $5 ] || { echo "The lower temperature of a level must be below the upper one." >&2; return 1; }
+	[ $1 -lt $3 ] && [ $3 -lt $5 ] && [ $2 -lt $4 ] && [ $4 -lt $6 ] || { echo "A higher level needs higher temperatures." >&2; return 1; }
+
+	cp $CONF $CONF.new || return 1
+	for n in one two three; do
+		sed -i "s/\(_highthreshold_$n\": *\)[0-9]*/\1$1/; s/\(_lowthreshold_$n\": *\)[0-9]*/\1$2/" $CONF.new
+		shift 2
+	done
+	mv $CONF.new $CONF
+	# main_fanctrl reads the file only when it starts, and it starts at level 0; procd brings it back after 5 seconds
+	[ "$(mode)" = auto ] && killall main_fanctrl && lines 0
+	return 0
+}
+
+status() {
+	echo "mode: $(mode)"
+	echo "level: $(level)"
+	echo "limits: $(limits)"
+	(edges; sleep 1; edges) | awk '{ v[NR] = $1 } END { for (i = 1; i < 3; i++) printf "rpm%d: %d\n", i, int((v[i + 3] - v[i]) / (v[6] - v[3]) * 1.5 + 0.5) * 10 }'
+	temps
+}
+
+hold() {
+	local t hi lo now=$1
+	trap 'kill $! 2> /dev/null; lines 0; exit 0' TERM		# main_fanctrl begins at level 0
+	while :; do
+		lines $now
+		sleep 10 & wait $!
+		t=$(temps | sort -n -k 2 | tail -n 1); t=${t#*: }
+		hi=$(limits | cut -d ' ' -f 5); lo=$(limits | cut -d ' ' -f 6)
+		if [ $t -gt ${hi:-95} ]; then
+			[ $now = 3 ] || logger -t fan "$t degrees, full speed"
+			now=3
+		elif [ $t -lt ${lo:-87} ]; then
+			now=$1
+		fi
+	done
+}
+
+case ${1:-status} in
+	status) status;;
+	hold) hold $2;;
+	limits) shift; set_limits "$@";;
+	auto|[0-3])
+		[ "$(mode)" = $1 ] || { uci set be85.fan=fan; uci set be85.fan.level=$1; uci commit be85; }
+		c='"/usr/bin/main_fanctrl"'; [ $1 = auto ] || c="\"/usr/sbin/fan\",\"hold\",\"$1\""
+		# replaces only this instance, the PHY loaders of be85-board keep running
+		ubus call service add "{\"name\":\"be85-board\",\"instances\":{\"fan\":{\"command\":[$c],\"respawn\":[\"60\",\"5\",\"0\"]}}}"
+		;;
+	*) sed -n '2,5s/^# //p' $0; exit 1;;
+esac

@@ -1,0 +1,8 @@
+#!/bin/sh /etc/rc.common
+# be85-board starts the automatic fan control; a fixed level chosen with `fan 0..3` replaces it here.
+START=12
+
+start() {
+	local level=$(uci -q get be85.fan.level)
+	case $level in [0-3]) fan $level;; esac
+}

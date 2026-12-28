@@ -2,17 +2,12 @@
 # Runs once per empty configuration.  After an update the scripts in uci-defaults run again on top of the restored settings,
 # the marker in /etc/config/be85 keeps this one from resetting them.
 [ "$(uci -q get be85.setup.done)" = 1 ] && exit 0
-# access point defaults: all ports in one bridge, address from the existing router, no DHCP server of our own.
-# No IPv6 address for the access point itself, its clients get theirs through the bridge.
+# the network is a normal OpenWrt router (ports in /etc/board.d/02_network; DHCP server and firewall are the package defaults)
 uci -q batch <<-U
 	set system.@system[0].hostname='BE85'
 	set system.@system[0].timezone='JST-9'
 	set system.@system[0].zonename='Asia/Tokyo'
 	set system.@system[0].log_size='256'
-	delete network.lan6
-	set dhcp.lan.ignore='1'
-	set dhcp.lan.dhcpv6='disabled'
-	set dhcp.lan.ra='disabled'
 	commit
 U
 # a unit sold in the US starts with the US radio data, every other one with the Japanese

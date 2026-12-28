@@ -71,7 +71,8 @@ with tempfile.TemporaryDirectory() as t:
                  + [('root/' + x, x, 0o644) for x in ('usr/sbin/fleth-map-e.lua', 'usr/share/luci/menu.d/luci-app-fleth.json', 'usr/share/rpcd/acl.d/luci-app-fleth.json')] \
                  + [('htdocs/' + x, 'www/' + x, 0o644) for x in ('luci-static/resources/protocol/fleth.js', 'luci-static/resources/view/fleth.js', 'luci-static/resources/view/fleth-hook.js')]:
         os.makedirs(os.path.dirname(f + '/' + d), exist_ok=True); shutil.copyfile(S + s, f + '/' + d); os.chmod(f + '/' + d, m)
-    l = f + '/usr/lib/lua/luci/i18n/'; os.makedirs(l); subprocess.run([sys.executable, H + '/mklmo.py', S + 'po/zh_Hans/fleth.po', l + 'fleth.zh-cn.lmo'], check=True); os.chmod(l + 'fleth.zh-cn.lmo', 0o644)
+    l = f + '/usr/lib/lua/luci/i18n/'; os.makedirs(l)
+    for a, b in (('zh_Hans', 'zh-cn'), ('ja', 'ja')): subprocess.run([sys.executable, H + '/mklmo.py', S + 'po/%s/fleth.po' % a, l + 'fleth.%s.lmo' % b], check=True); os.chmod(l + 'fleth.%s.lmo' % b, 0o644)
     ipk('luci-proto-fleth', '1.1-1be85', 'Automatic MAP-E and DS-Lite for Japan (fleth), source ports set by fw3', f, 'Depends: libc, luci-base, luci-proto-ipv6, lua, resolveip, jsonfilter, kmod-ip6-tunnel\n', 'all',
         {'postinst': '#!/bin/sh\n[ -n "$IPKG_INSTROOT" ] && exit 0\nrm -rf /tmp/luci-indexcache* /tmp/luci-modulecache\n/etc/init.d/rpcd reload\n'
                      'echo "fleth: the protocol appears after /etc/init.d/network restart (Wi-Fi goes down for a moment)"\nexit 0\n'})

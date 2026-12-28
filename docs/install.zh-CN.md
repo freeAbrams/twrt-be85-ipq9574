@@ -66,16 +66,44 @@ ssh root@$IP "dd if=/dev/mtd16 bs=131072 count=$((SIZE / 131072)) 2>/dev/null | 
 
 ## 4. 启动试用
 
+OpenWrt 启动后是路由模式，自带 DHCP 服务器。**先拔掉接主路由器的网线**，否则家里会有两个 DHCP 服务器。电脑接到 2.5G 口。
+
 ```sh
 ssh root@$IP 'fw_setenv tp_boot_idx 1; fw_printenv tp_boot_idx; sync; reboot'
 ```
 
-- 等到绿灯常亮，最多 5 分钟。设备会从你的主路由器拿地址，名字是 `BE85`。
-- 用 `ssh root@地址` 或浏览器打开 LuCI，用户 `root`，没有密码。**马上设一个密码。**
+- 等到绿灯常亮，最多 5 分钟。电脑会从这台设备拿到地址。
+- 打开 http://192.168.1.1 或者 `ssh root@192.168.1.1`，用户 `root`，没有密码。**马上设一个密码。**
+- WAN 是 10G 电口（`eth2`），自动获取地址。`eth0`、`eth1`（2.5G）和 `eth3`（SFP+/电口二合一）是 LAN。想换一个口当 WAN：在 网络 > 接口 里改 `wan` 和 `wan6` 的设备，再到 网络 > 接口 > 设备 里把那个口从 `br-lan` 移出去。
+- 想当 AP 用，看下一节。
 - Wi-Fi 默认是关的，在 网络 > 无线 里打开。区域（日本 / 美国）在 系统 > Deco BE85 里选，请遵守当地的规定。
 - 还没决定长期使用时，重启前先运行 `fw_setenv boot_once system`，否则会回到原厂固件。
 
 5 分钟后还找不到设备：拔电再插上，原厂固件会回来。
+
+### 当 AP 用
+
+所有网口放进同一个网桥，从主路由器拿地址：
+
+```sh
+ssh root@192.168.1.1
+uci batch <<U
+set network.lan.proto=dhcp
+delete network.lan.ipaddr
+delete network.lan.netmask
+delete network.lan.ip6assign
+delete network.wan
+delete network.wan6
+add_list network.@device[0].ports=eth2
+set dhcp.lan.ignore=1
+set dhcp.lan.dhcpv6=disabled
+set dhcp.lan.ra=disabled
+commit
+U
+reboot
+```
+
+试用期间重启前先运行 `fw_setenv boot_once system`。重启后再插上接主路由器的网线，它在主路由器里的名字是 `BE85`。
 
 ## 5. 决定
 

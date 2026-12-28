@@ -66,16 +66,44 @@ Do not use the `ubiformat -f` of the stock firmware: in the emulator it wrote on
 
 ## 4. Start the trial
 
+OpenWrt starts as a router with its own DHCP server. **Unplug the cable to your main router first**, otherwise two DHCP servers run in your network. Connect a PC to a 2.5G port.
+
 ```sh
 ssh root@$IP 'fw_setenv tp_boot_idx 1; fw_printenv tp_boot_idx; sync; reboot'
 ```
 
-- Wait until the light is steady green, five minutes at most. The unit gets its address from your router, its name is `BE85`.
-- Use `ssh root@address` or open LuCI in a browser, user `root`, no password. **Set a password at once.**
+- Wait until the light is steady green, five minutes at most. The PC gets an address from the unit.
+- Open LuCI at http://192.168.1.1 or use `ssh root@192.168.1.1`, user `root`, no password. **Set a password at once.**
+- WAN is the 10G RJ45 port (`eth2`), it asks for an address by DHCP. `eth0` and `eth1` (2.5G) and `eth3` (SFP+/RJ45 combo) are LAN. To use another port as WAN, change the device of `wan` and `wan6` in Network > Interfaces and take that port out of `br-lan` in Network > Interfaces > Devices.
+- To use the unit as an access point, see the next section.
 - Wi-Fi is off at first; turn it on in Network > Wireless. The region (Japan or US) is in System > Deco BE85. Follow the rules of your country.
 - Before a restart during the trial, run `fw_setenv boot_once system`; otherwise the stock firmware starts.
 
 If the unit cannot be found after five minutes, unplug it and plug it in again: the stock firmware comes back.
+
+### As an access point
+
+All ports in one bridge, address from your main router:
+
+```sh
+ssh root@192.168.1.1
+uci batch <<U
+set network.lan.proto=dhcp
+delete network.lan.ipaddr
+delete network.lan.netmask
+delete network.lan.ip6assign
+delete network.wan
+delete network.wan6
+add_list network.@device[0].ports=eth2
+set dhcp.lan.ignore=1
+set dhcp.lan.dhcpv6=disabled
+set dhcp.lan.ra=disabled
+commit
+U
+reboot
+```
+
+During the trial run `fw_setenv boot_once system` before the reboot. Then connect the cable to your main router. The unit shows up there as `BE85`.
 
 ## 5. Decide
 
@@ -97,7 +125,7 @@ While the stock firmware is in the first slot, the update in LuCI refuses for la
 
 Instead of holding WPS you can run `fw_setenv boot_once recovery; reboot` in OpenWrt.
 
-Version 20261227 and older have the first recovery page: **the cable must be connected before power-on**, the address must be set by hand, and you restart the unit yourself with a power cycle. When you come from such a version, upload `be85-install.itb`, it brings the new recovery page.
+The images 20261227 and older have the first recovery page: **the cable must be connected before power-on**, the address must be set by hand, and you restart the unit yourself with a power cycle. When you come from such a version, upload `be85-install.itb`, it brings the new recovery page.
 
 | Light | Meaning |
 |---|---|

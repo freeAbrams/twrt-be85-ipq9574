@@ -19,10 +19,11 @@ if __name__ == '__main__':
     ok('sysupgrade -F with a damaged package changes nothing', 'stays in place' in m and 'checksum error' in m and {k: x[0] for k, x in U.volumes(img, 1).items() if k in ('kernel', 'linux', 'ubi_rootfs')} == {k: n[k] for k in ('kernel', 'linux', 'ubi_rootfs')} and 'V2-TEST' not in sh(e, 'cat /etc/be85-version'), m[-200:])
     ok('package in /tmp again', put(e, O2 + 'v2.itb', 'v2.itb'))
     r = sh(e, '/usr/libexec/validate_firmware_image /tmp/v2.itb', 100); ok('LuCI check accepts the package', '"valid": true' in r, r[-300:])
-    sh(e, 'uci set system.@system[0].hostname=KEEPME; uci commit; echo extra > /etc/not-in-backup; sync')
+    sh(e, 'uci set system.@system[0].hostname=KEEPME; uci delete network.@device[0].macaddr; uci commit; echo extra > /etc/not-in-backup; sync')
     e.send('sysupgrade -v /tmp/v2.itb\n'); e.expect('Update complete|Changing the volume names failed|stays in place|be85: booting the system', 900); print(e.log[-1800:]); e.pos = e.log.rfind('sysupgrade -v /tmp'); e.expect('be85: booting the system', 300)
     booted(login(e)); v = sh(e, 'cat /etc/be85-version; uci get system.@system[0].hostname; ls /etc/not-in-backup; /usr/libexec/be85/volumes dev ubi_rootfs_old; fw_printenv -n bootcount'); print(v)
     ok('new version runs, configuration kept, rest of the overlay empty', 'V2-TEST' in v and 'KEEPME' in v and 'No such file' in v)
+    ok('kept settings without an address for br-lan get it', 'pinned' in sh(e, '[ "$(uci -q get network.@device[0].macaddr)" = "$(cat /tmp/sysinfo/be85_mac)" ] && echo pinned'))
     for _ in range(12):
         r = sh(e, ANSWER + '; sleep 20; fw_printenv -n bootcount 2>&1; /usr/libexec/be85/volumes dev ubi_rootfs_old', 200)
         if 'ubi0' not in r and 'not defined' in r: break

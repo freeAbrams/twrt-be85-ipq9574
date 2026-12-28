@@ -6,6 +6,8 @@ OpenWrt 23.05.5 for the TP-Link Deco BE85 V2 (IPQ9574). TWRT is short for TP's W
 
 The kernel is still TP-Link's 5.4.213 (QSDK 12.5), and so are the Wi-Fi driver (qca-wifi) and the PPE modules. Only the userspace is OpenWrt. [Here is why.](#why-not-mainline-or-qsdk)
 
+A fresh install is a router: LAN is 192.168.1.1, WAN is the 10G RJ45 port. WireGuard, UPnP (off), Wake on LAN, iperf3 and tcpdump are preinstalled, LuCI speaks English, Chinese and Japanese.
+
 TP-Link's U-Boot is not touched. It loads a second U-Boot from slot 1 (called uboot2 here), which then boots OpenWrt. The stock firmware stays in slot 0 and you can boot back into it.
 
 **Deco BE85 V2 only, coming from stock 1.3.0 (Build 26090112).** Don't update the stock firmware, images are encrypted from 1.3.1 on. This has run on exactly one unit. Don't flash it on a V1, V3, BE800 or HB810. If you brick yours, that's on you.
@@ -24,7 +26,7 @@ Tested on hardware, as an AP:
 - 10G SFP+
 - 2.5G RJ45
 - PPE hardware offload
-- Fan control
+- Fan control, in LuCI and with the `fan` command
 - Recovery page: flashing, partition backup, console
 
 Speed on 6G: 3.3 to 3.6 Gbps at 320 MHz (Snapdragon 8 Gen 3), 2.1 Gbps at 160 MHz (iPhone Duo).
@@ -33,8 +35,8 @@ The 2.5G ports were tested with a 1G link. The driver is the stock one, unchange
 
 Not tested:
 
-- NAT, firewall, PPPoE, MAP-E ([fleth](https://github.com/makeding/luci-app-fleth))
-- 10G RJ45
+- Router mode: NAT, firewall, PPPoE, MAP-E ([fleth](https://github.com/makeding/luci-app-fleth))
+- 10G RJ45. Both of these ports are dead on my unit :( so I can't check them. If yours work, let me know
 
 uhttpd in 23.05.5 has a hole ([GHSA-788h-w5m4-j5xv](https://github.com/openwrt/uhttpd/security/advisories/GHSA-788h-w5m4-j5xv)) that gives root to anyone on the LAN, no login needed. OpenWrt fixed it in 25.12.7. It's not fixed here yet, so don't expose LuCI to the internet or a guest network.
 

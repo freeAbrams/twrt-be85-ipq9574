@@ -6,6 +6,8 @@ TP-Link Deco BE85 V2（IPQ9574）的 OpenWrt 23.05.5。TWRT 就是 TP 的 WRT。
 
 内核还是 TP 原厂的 5.4.213（QSDK 12.5），无线驱动（qca-wifi）和 PPE 模块也是原厂的，只有用户空间换成了 OpenWrt。[原因在下面](#为什么不用主线内核qsdk)。
 
+全新安装后是路由模式：LAN 地址 192.168.1.1，WAN 在 10G 电口。预装了 WireGuard、UPnP（默认关）、网络唤醒、iperf3 和 tcpdump，LuCI 有中英日三种语言。
+
 原厂 U-Boot 没动过。它从 slot 1 加载另一个 U-Boot（这里叫 uboot2），再由 uboot2 启动 OpenWrt。原厂固件还在 slot 0，可以切回去。
 
 **只支持 Deco BE85 V2，从原厂 1.3.0（Build 26090112）刷。** 不要升级原厂固件，1.3.1 起镜像加密。目前只在一台机器上跑过。V1、V3、BE800、HB810 都不要刷，刷砖自负。
@@ -24,7 +26,7 @@ TP-Link Deco BE85 V2（IPQ9574）的 OpenWrt 23.05.5。TWRT 就是 TP 的 WRT。
 - 10G SFP+
 - 2.5G 电口
 - PPE 硬件转发
-- 风扇控制
+- 风扇控制，LuCI 页面和 `fan` 命令
 - 恢复页：刷机、备份分区、终端
 
 6G 测速：320 MHz 3.3 到 3.6 Gbps（8gen3），160 MHz 2.1 Gbps（iPhone Duo）。
@@ -33,8 +35,8 @@ TP-Link Deco BE85 V2（IPQ9574）的 OpenWrt 23.05.5。TWRT 就是 TP 的 WRT。
 
 没测过：
 
-- NAT、防火墙、PPPoE、MAP-E（[fleth](https://github.com/makeding/luci-app-fleth)）
-- 10G 电口
+- 路由模式：NAT、防火墙、PPPoE、MAP-E（[fleth](https://github.com/makeding/luci-app-fleth)）
+- 10G 电口。我这台两个 10G 电口都是坏的 :( 实在没法测，你的能用的话告诉我一声
 
 23.05.5 的 uhttpd 有漏洞（[GHSA-788h-w5m4-j5xv](https://github.com/openwrt/uhttpd/security/advisories/GHSA-788h-w5m4-j5xv)），局域网里不用登录就能拿到 root。OpenWrt 25.12.7 才修，这里还没修，不要开放到公网和访客网络。
 

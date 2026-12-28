@@ -1,0 +1,11 @@
+#!/bin/sh
+# br-lan keeps the address it has after a start, the one of the unit.  Without "macaddr" netifd takes the address of the first port by
+# name each time it makes the bridge: eth0 at a start, but ath0 when the LAN restarts while Wi-Fi is on.
+# For kept settings too, and a file of its own for them: an update from the recovery page keeps the overlay, where 90_be85 has run already.
+section() { uci -q show network | sed -n "s/^\(network\.[^.]*\)\.name='$1'$/\1/p" | head -n1; }
+dev="$(section br-lan)"
+[ -n "$dev" ] && [ -z "$(uci -q get "$dev.macaddr")" ] || exit 0
+port="$(uci -q get "$dev.ports" | tr ' ' '\n' | sort | head -n1)"
+mac="$(uci -q get "$(section "$port").macaddr" || cat /tmp/sysinfo/be85_mac 2> /dev/null)"
+[ -n "$mac" ] && uci set "$dev.macaddr=$mac" && uci commit network
+exit 0

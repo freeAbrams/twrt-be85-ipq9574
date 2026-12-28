@@ -1,12 +1,16 @@
 #!/bin/sh
+. /lib/functions.sh
+. /lib/functions/system.sh
 . /lib/functions/uci-defaults.sh
 
 board_config_update
 # eth0, eth1: 2.5G RJ45, eth2: 10G RJ45, eth3: 10G SFP+/RJ45 combo port
-ucidef_set_interface_lan "eth0 eth1 eth2 eth3" "dhcp"
+# router: WAN is the 10G RJ45 port, everything else is LAN with the default address of OpenWrt, 192.168.1.1/24
+ucidef_set_interfaces_lan_wan "eth0 eth1 eth3" "eth2"
 mac="$(cat /tmp/sysinfo/be85_mac 2>/dev/null)"
 [ -n "$mac" ] && {
 	ucidef_set_interface_macaddr lan "$mac"
+	ucidef_set_interface_macaddr wan "$(macaddr_add "$mac" 1)"		# as in the stock firmware
 	ucidef_set_label_macaddr "$mac"
 }
 board_config_flush

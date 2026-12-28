@@ -10,6 +10,23 @@ Region	区域
 Selects the power tables and channel rules that TP-Link measured for the version sold in that region, and the country code of all radios. Use the region in which the device is operated. Takes effect after a reboot.	选择 TP-Link 为该地区版本测定的功率表和信道规则，同时设置所有射频的国家代码。请选择设备实际使用所在的地区。重启后生效。
 Japan (JP)	日本（JP）
 United States (US)	美国（US）
+Fan	风扇
+Automatic	自动
+0 (off)	0（关闭）
+Mode	模式
+Current level	当前档位
+Speed	转速
+10G port temperature	10G 网口温度
+Level	档位
+Speed up above (°C)	高于此温度升档（°C）
+Slow down below (°C)	低于此温度降档（°C）
+The new temperatures are in use.	新的温度已生效。
+Temperatures must be whole numbers from 30 to 105.	温度必须是 30 到 105 之间的整数。
+The lower temperature of a level must be below the upper one.	每一档的降档温度必须低于升档温度。
+A higher level needs higher temperatures.	档位越高，温度也要设得越高。
+Temperatures of the automatic mode	自动模式的温度
+The hottest of CPU, radios and 10G port decides. The controller checks every 30 seconds and changes one level at a time.	以 CPU、射频和 10G 网口中最热的一个为准。每 30 秒检查一次，每次只变一档。
+Automatic follows the temperatures. A fixed level is kept over reboots; if the device gets too hot, the fan still runs at full speed.	自动模式按温度调节。固定档位重启后仍然有效；设备过热时，风扇仍会全速运转。
 The new region is used after the next reboot.	新区域将在下次重启后生效。
 own system, second slot used for data	自有系统，第二个槽位用作数据区
 own system, stock firmware kept in the other slot	自有系统，另一槽位保留原厂固件
