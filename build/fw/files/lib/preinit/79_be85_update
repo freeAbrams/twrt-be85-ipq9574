@@ -1,17 +1,18 @@
 #!/bin/sh
-# Cleans up after an update that lost power (platform_do_upgrade).  The prepared overlay upper.new is complete when upper.id
-# exists, and belongs to the root file system named in it.  If that one is installed the swap is finished, otherwise the
-# overlay stays what it was, also when the boot loader has installed something else in between.  Runs before the overlay is
-# mounted.  A power cut in here is harmless, the next start continues.
-be85_update() {
-	local v=/usr/libexec/be85/volumes d=/tmp/ov ov
-
-	ov="$($v dev rootfs_data)" || return
-	mkdir -p $d
-	mount -t ubifs -o ro "$ov" $d 2> /dev/null || return	# read-only fails on a volume that was never used
-	[ -e $d/upper.new ] || [ -e $d/upper.old ] || [ -e $d/upper.id ] || { umount $d; return; }
-	mount -o remount,rw $d
-	if [ -d $d/upper.new ] && [ -s $d/upper.id ] && [ "$(cat $d/upper.id)" = "$($v id)" ]; then
+# Runs before the overlay is mounted.
+#
+# 1. Cleans up after an update that lost power (platform_do_upgrade, or 2.).  The prepared overlay upper.new is complete when
+#    upper.id exists, and belongs to the root file system named in it.  If that one is installed the swap is finished, otherwise
+#    the overlay stays what it was, also when the boot loader has installed something else in between.
+# 2. The recovery page of the boot loader exchanges the system and leaves the overlay alone.  Like after every other update of
+#    OpenWrt the new system starts with an empty overlay and the saved settings.  An overlay must not stay under another root
+#    file system: its files hide the new ones, and overlayfs notes the inode number of a file it copies up, which is another
+#    file in the next image ("Stale file handle", or the wrong content).  81_be85_system writes the name of the system an
+#    overlay belongs to; versions up to 20261229 did not.
+#
+# A power cut in here is harmless, the next start continues.
+be85_swap() {	# finish or drop a prepared overlay
+	if [ -d $d/upper.new ] && [ -s $d/upper.id ] && [ "$(cat $d/upper.id)" = "$id" ]; then
 		echo "- finishing the update -"
 		[ -d $d/upper ] && { rm -rf $d/upper.old; mv $d/upper $d/upper.old; }
 		mv $d/upper.new $d/upper
@@ -25,6 +26,53 @@ be85_update() {
 	rm -f $d/upper.id
 	[ -d $d/upper ] && rm -rf $d/upper.old
 	sync
+}
+
+be85_foreign() {	# does the overlay belong to another system?
+	[ -n "$id" ] && [ -d $d/upper ] && [ ! -e $d/upper/sysupgrade.tgz ] || return 1
+	[ "$(cat $d/upper/etc/be85-system 2> /dev/null)" = "$id" ] || return 0
+	# written by be85-confirm, also in older versions: one of those ran in between
+	[ -e $d/upper/etc/be85-confirmed ] && [ "$(cat $d/upper/etc/be85-confirmed)" != "$id" ]
+}
+
+be85_kept() {	# files of the old overlay that "sysupgrade" would save; lists of this system, and what packages and the user added to the old one
+	local f
+	cd $d/upper || return
+	{
+		sed -ne '/^[[:space:]]*$/d; /^#/d; p' /etc/sysupgrade.conf /lib/upgrade/keep.d/* etc/sysupgrade.conf lib/upgrade/keep.d/*
+		awk '/^Conffiles:/ { c = 1; next } !/^ / { c = 0 } c { print $1 }' /usr/lib/opkg/status usr/lib/opkg/status
+		cat usr/lib/opkg/info/*.conffiles
+	} 2> /dev/null | sort -u | while read -r f; do
+		find ./${f#/} \( -type f -o -type l \) 2> /dev/null		# no quotes: the lists may contain patterns
+	done | sort -u
+	cd /
+}
+
+be85_settings() {	# prepare a new overlay with the settings of the old one, 80_mount_root unpacks them
+	echo "- new system, taking over the settings -"
+	be85_kept > /tmp/kept
+	mkdir -p $d/upper.new
+	if [ -s /tmp/kept ]; then
+		tar czf /tmp/kept.tgz -C $d/upper -T /tmp/kept && cp /tmp/kept.tgz $d/upper.new/sysupgrade.tgz && sync &&
+			cmp -s /tmp/kept.tgz $d/upper.new/sysupgrade.tgz
+	fi && echo "$id" > $d/upper.id && sync || {
+		echo "- the settings could not be saved, the overlay stays as it is until the next start -"
+		rm -f $d/upper.id; touch /tmp/be85-foreign
+	}
+	rm -f /tmp/kept /tmp/kept.tgz
+}
+
+be85_update() {
+	local v=/usr/libexec/be85/volumes d=/tmp/ov ov id
+
+	ov="$($v dev rootfs_data)" || return
+	id="$($v id)"
+	mkdir -p $d
+	mount -t ubifs -o ro "$ov" $d 2> /dev/null || return	# read-only fails on a volume that was never used
+	be85_foreign || [ -e $d/upper.new ] || [ -e $d/upper.old ] || [ -e $d/upper.id ] || { umount $d; return; }
+	mount -o remount,rw $d
+	be85_swap
+	be85_foreign && { be85_settings; be85_swap; }
 	umount $d
 }
 boot_hook_add preinit_main be85_update

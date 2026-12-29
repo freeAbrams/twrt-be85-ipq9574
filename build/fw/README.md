@@ -27,7 +27,9 @@ The root file system must stay at or below 147 blocks (17.8 MiB), otherwise upda
     replaces `main_fanctrl` in the service `be85-board`; `etc/init.d/be85-fan` does this at boot.
   - `lib/upgrade/platform.sh` atomic update from Linux. TP-Link images are refused: going back to stock is only possible
     from the boot loader. `sysupgrade -F` does not skip the check of the package. `lib/preinit/79_be85_update` finishes an
-    update that lost power after the new system was in place but before its overlay was.
+    update that lost power after the new system was in place but before its overlay was. After an update from the recovery page, which leaves
+    the overlay alone, it starts a new overlay and takes over what `sysupgrade` would save (`/etc/sysupgrade.conf`, `lib/upgrade/keep.d`,
+    configuration files of packages). `/etc/be85-system` names the system an overlay belongs to.
 - MAP-E / DS-Lite: `fleth` (github.com/makeding/luci-app-fleth, pinned in `pkg/prepare.sh`) with `pkg/fleth.patch`. The tunnel is made by
   netifd and has no FMR rules, a tunnel with FMR would not be offloaded by the PPE. The interface must be in a firewall zone (`wan`).
   Left out: `ipip6hp` (needs nftables) and `ipip6h`. It is a package of its own (`feed/luci-proto-fleth_*_all.ipk`), so a running unit
@@ -38,7 +40,7 @@ The root file system must stay at or below 147 blocks (17.8 MiB), otherwise upda
   shows what they would do, `new.sh <config>` runs our handler under the real netifd, `matrix.py` compares both.
   Known harmless differences: `ht_capab` on 6 GHz, and EHT160 on channel 136 (we use 80 MHz there).
 - `test/` runs the image. In the BE85 emulator (`build/emu`, stock kernel, no radios): `t_boot.py`, `t_upgrade.py`,
-  `t_upcut.py` (power cuts at the end of an update), `t_overlay.py` (what they leave behind), `t_confirm.py`, `t_install.py serial|stock`.
+  `t_upcut.py` (power cuts at the end of an update), `t_overlay.py` (what they leave behind), `t_kept.py` (recovery page, over older versions), `t_confirm.py`, `t_install.py serial|stock`.
   In a generic virtual machine with simulated radios and the real QCA hostapd: `t_wifi.py` (clients join), and with
   `t_wifi.py --keep` running, `luci.sh` (browser: BE mode, MLO, beamforming, region). `t_bridge.py` uses both: address of `br-lan`.
 
@@ -48,6 +50,9 @@ board data of the region always applies.
 Traps found while testing:
 - The serial driver of this kernel drops all input unless the command line has `test_mode=enable` (uboot2 passes it).
 - Modules on top of the PPE hang in `init` when the PPE did not start; `/etc/init.d/be85-board` loads them after a check.
+- Never leave an overlay under another root file system. Its files hide the new ones, and overlayfs notes the inode number of a file it copies up:
+  in the next image that is another file, and the copy gives "Stale file handle" or the wrong content. Newer kernels ignore the notes, here
+  `CONFIG_OVERLAY_FS_XINO_AUTO=y` keeps that fix (a888db310195) from working.
 - `qca-hapd-supp` works only when `argv[0]` is exactly `hostapd` or `wpa_supplicant`, i.e. started through PATH.
 
 Not testable without the hardware: Ethernet and PPE, loading the Wi-Fi driver, real MLO, transmit power, scans, throughput.

@@ -1,0 +1,9 @@
+#!/bin/sh
+# Names the system this overlay belongs to, see 79_be85_update.
+be85_system() {
+	local id
+
+	[ ! -e /tmp/be85-foreign ] && [ -d /overlay/upper ] && id="$(/usr/libexec/be85/volumes id)" || return
+	[ "$(cat /etc/be85-system 2> /dev/null)" = "$id" ] || { echo "$id" > /etc/be85-system; sync; }
+}
+boot_hook_add preinit_main be85_system

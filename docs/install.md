@@ -120,7 +120,7 @@ While the stock firmware is in the first slot, the update in LuCI refuses for la
 
 1. Unplug the unit, hold **WPS**, plug it in, release the button when the light is blue.
 2. Connect a PC with a cable to one of the RJ45 ports. The SFP+ port does not work here. The PC gets an address by itself; if not, set `192.168.0.100`, mask `255.255.255.0`.
-3. Open `http://192.168.0.1`, choose `be85-openwrt.itb`, and press "Write to flash" after the check. Your settings are kept.
+3. Open `http://192.168.0.1`, choose `be85-openwrt.itb`, and press "Write to flash" after the check. Your settings are kept. Packages you installed have to be installed again. To keep other files, add them in LuCI under System > Backup / Flash Firmware > Configuration before the update.
 4. The light turns green and the unit restarts after 6 seconds. You can close the page once writing has started.
 
 Instead of holding WPS you can run `fw_setenv boot_once recovery; reboot` in OpenWrt.

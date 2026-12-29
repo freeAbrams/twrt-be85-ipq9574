@@ -1,6 +1,6 @@
 """States of the overlay that one or two power cuts around an update can leave, built by hand: what does the next start make of them?"""
 from t_upcut import *
-U = '/overlay/upper'; NEW = 'mkdir -p %s.new/etc; echo new > %s.new/etc/which; ' % (U, U); GONE = 'mv %s %s.old; ' % (U, U)
+U = '/overlay/upper'; NEW = 'mkdir -p %s.new /tmp/n/etc; echo new > /tmp/n/etc/which; tar czf %s.new/sysupgrade.tgz -C /tmp/n etc; ' % (U, U); GONE = 'mv %s %s.old; ' % (U, U)
 ID, OTHER = '/usr/libexec/be85/volumes id > %s.id; ' % U, 'echo 0123456789abcdef0123456789abcdef > %s.id; ' % U
 HALF = 'ubimkvol /dev/%s -N ubi_rootfs_new -s 126976 > /dev/null; '        # uboot2 lost power while it installed something else
 CASES = {   # commands -> which overlay must be in use
