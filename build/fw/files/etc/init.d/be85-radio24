@@ -1,0 +1,16 @@
+#!/bin/sh /etc/rc.common
+# Mends the 2.4 GHz radio when it came up in a bad state, see /usr/libexec/be85/radio24.  Off: uci set be85.radio.mend24=0; uci commit be85
+# Devices on 2.4 GHz that are always there: uci set be85.radio.mend24_hosts='ADDRESS ADDRESS'; the radio is reset, too, when it is not known to be good and none answers
+START=31
+USE_PROCD=1
+
+start_service() {
+	[ "$(uci -q get be85.radio.mend24)" = 0 ] && return 0
+	procd_open_instance
+	procd_set_param command /usr/libexec/be85/radio24
+	procd_set_param env HOSTS="$(uci -q get be85.radio.mend24_hosts)"
+	procd_set_param respawn 60 5 0
+	procd_close_instance
+}
+
+service_triggers() { procd_add_reload_trigger be85; }

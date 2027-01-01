@@ -20,9 +20,14 @@ CHECK = ['cd /overlay/upper; find . -type f | while read -r f; do cmp -s "$f" "/
 # files that the user or a package adds: on a list of files to keep, or not
 OWN = ['echo /root/mine.txt >> /etc/sysupgrade.conf; echo mine > /root/mine.txt; echo other > /root/other.txt; echo other > /etc/not-kept',
        'mkdir -p /opt/pkg; echo a > /opt/pkg/a.conf; echo b > /opt/pkg/b.bin; echo "/opt/pkg/*.conf" > /lib/upgrade/keep.d/pkg; echo r > /etc/pkg.rc; echo /etc/pkg.rc > /usr/lib/opkg/info/pkg.conffiles',
-       'cp /lib/upgrade/platform.sh /tmp/p; echo "# old" >> /tmp/p; cat /tmp/p > /lib/upgrade/platform.sh; ln -s /root/mine.txt /etc/config/link; sync']
-KEPT, GONE = '/root/mine.txt /opt/pkg/a.conf /etc/pkg.rc /etc/config/link /etc/sysupgrade.conf'.split(), '/root/other.txt /etc/not-kept /opt/pkg/b.bin /overlay/upper/lib/upgrade/platform.sh /etc/passwd-'.split()
-NET = r"uci show network | grep -v 'device\[0\].macaddr'; uci show dhcp.lan; uci -q get dhcp.lan.ignore"
+       'cp /lib/upgrade/platform.sh /tmp/p; echo "# old" >> /tmp/p; cat /tmp/p > /lib/upgrade/platform.sh; ln -s /root/mine.txt /etc/config/link; sync',
+       # a service that the next image brings itself, put there by hand: the one of the image has to win, its setting stays
+       r'mkdir -p /usr/libexec/be85; printf "#!/bin/sh\nsleep 9999\n" > /usr/libexec/be85/radio24; printf "#!/bin/sh /etc/rc.common\nSTART=31\n# old\n" > /etc/init.d/be85-radio24; chmod 755 /usr/libexec/be85/radio24 /etc/init.d/be85-radio24; /etc/init.d/be85-radio24 enable; uci set be85.radio.mend24_hosts="192.0.2.1 192.0.2.2"; uci commit be85; sync',
+       # a second network on a VLAN with a Wi-Fi of its own
+       r"touch /etc/config/wireless; printf 'set network.dev20=device\nset network.dev20.name=br-test20\nset network.dev20.type=bridge\nadd_list network.dev20.ports=eth0.20\nset network.test20=interface\nset network.test20.device=br-test20\nset network.test20.proto=none\n' | uci batch",
+       r"printf 'set wireless.test20=wifi-iface\nset wireless.test20.device=radio0\nset wireless.test20.network=test20\nset wireless.test20.mode=ap\nset wireless.test20.ssid=TEST-20\nset wireless.test20.encryption=sae\nset wireless.test20.key=test-only-20\n' | uci batch; uci commit network; uci commit wireless; sync"]
+KEPT, GONE = '/root/mine.txt /opt/pkg/a.conf /etc/pkg.rc /etc/config/link /etc/sysupgrade.conf'.split(), '/root/other.txt /etc/not-kept /opt/pkg/b.bin /overlay/upper/lib/upgrade/platform.sh /overlay/upper/usr/libexec/be85/radio24 /overlay/upper/etc/init.d/be85-radio24 /etc/passwd-'.split()
+NET = r"uci show network | grep -v 'device\[0\].macaddr'; uci show dhcp.lan; uci -q get dhcp.lan.ignore; uci show wireless"
 def use(e, first, light):
     if first:
         run(e, 'until [ "$(readlink /overlay/.fs_state)" = 2 ]; do sleep 2; done')        # an overlay without this mark is emptied at the next start
@@ -36,7 +41,9 @@ def state(e, name, was):
     r = run(e, 'grep -c KEEP /etc/config/firewall; iptables -S | grep -c 4242; iptables -S | wc -l; iptables -S | head -n1; uci -q get firewall.miniupnpd').split('\n'); ok(name + ': firewall loaded, with the added rule and the one for UPnP', r[0] == '1' and r[1] != '0' and int(r[2]) > 20 and r[3:] == ['-P INPUT DROP', 'include'], r)
     r = run(e, 'sysupgrade -b /tmp/b.tgz; echo rc=$?; tar tzf /tmp/b.tgz'); miss = [f for f in ['etc/config/' + c for c in CONF] + ['etc/passwd', 'etc/shadow', 'etc/group'] if f not in r.split()]; ok(name + ': backup complete', 'rc=0' in r and not miss, miss)
     r = run(e, 'uci get system.@system[0].hostname; sha256sum < /etc/shadow; pidof dropbear > /dev/null && echo ssh; dmesg | grep -c overlayfs:').split('\n'); ok(name + ': host name and password kept, no complaint of overlayfs', r == ['KEEPME', was['hash'], 'ssh', '0'], r)
-    r = run(e, NET); ok(name + ': network and DHCP server as before', r == was['net'], sorted(set(r.split('\n')) ^ set(was['net'].split('\n'))))
+    r = run(e, NET); ok(name + ': network with the VLAN, Wi-Fi and DHCP server as before', r == was['net'] and 'br-test20' in r and 'TEST-20' in r, sorted(set(r.split('\n')) ^ set(was['net'].split('\n'))))
+    r = run(e, 'uci get be85.radio.mend24_hosts; /etc/init.d/be85-radio24 running && echo runs; p=$(pgrep -f libexec/be85/radio24 | head -n1); tr "\\0" "\\n" < /proc/$p/environ | grep HOSTS; ls /etc/rc.d | grep radio24; pgrep -P 1 -f libexec/be85/radio24 | wc -l; cmp /usr/libexec/be85/radio24 /rom/usr/libexec/be85/radio24 && cmp /etc/init.d/be85-radio24 /rom/etc/init.d/be85-radio24 && echo of-the-image').split('\n')
+    ok(name + ': service for 2.4 GHz of the image runs with the saved setting', r == ['192.0.2.1 192.0.2.2', 'runs', 'HOSTS=192.0.2.1 192.0.2.2', 'S31be85-radio24', '1', 'of-the-image'], r)
     left(e, name)
 def left(e, name):
     r = run(e, 'for f in %s; do [ -e $f ] && echo $f; done; ls /overlay' % ' '.join(KEPT + GONE)).split(); ok(name + ': files on a list kept, the others gone', r == KEPT + ['upper', 'work'], sorted(set(r) ^ set(KEPT + ['upper', 'work'])))
@@ -51,7 +58,8 @@ def one(a):
                 print('%s: %s does not finish its start' % (title, list(chain)[i]), flush=True); e.kill(); continue
             was = use(e, i == 0, light); run(e, 'sync'); e.kill()
         page(img, name, new); e = start(img, name); ok(title + ': settings taken over', e.log.count(TAKE) == 1 and '- config restore -' in e.log); state(e, title + ', first start', was); v = run(e, 'cat /etc/be85-version; echo x > /etc/later; sync'); e.kill()
-        e = start(img, name); ok(title + ': only once', TAKE not in e.log and run(e, 'cat /etc/later') == 'x'); state(e, title + ', second start', was); print('%s: runs %s' % (title, v), flush=True); e.kill()
+        e = start(img, name); ok(title + ': only once', TAKE not in e.log and run(e, 'cat /etc/later') == 'x'); state(e, title + ', second start', was)
+        r = run(e, 'uci delete be85.radio.mend24_hosts; uci commit be85; /etc/init.d/be85-radio24 restart; sleep 5; /etc/init.d/be85-radio24 running && echo runs; pgrep -P 1 -f libexec/be85/radio24 | wc -l').split('\n'); ok(title + ': the service runs without that setting, too', r == ['runs', '1'], r); print('%s: runs %s' % (title, v), flush=True); e.kill()
     except Exception as x: ok(title, False, repr(x)[-600:])
     finally: os.path.exists(img) and os.unlink(img)
 def cuts(new, old, pts):

@@ -10,6 +10,7 @@ op install $(grep -v '^#' pkg/packages.txt) >> $O/opkg.log 2>&1 || { grep -vE '^
 grep -iE 'cannot|error|conflict|not found|clash' $O/opkg.log | head || true
 cp -a files/. $ROOT/
 mkdir -p $ROOT/lib/be85; cp $D/../../fw-analysis/live-20261226/profile.d/* $ROOT/lib/be85/; sed -i 's#/etc/profile.d#/lib/be85#g' $ROOT/usr/sbin/load_phy_fw		# port and PHY description read from the unit
+install -m 755 $O/bin/logd $ROOT/sbin/logd		# the one of 23.05.5 crashes when several programs read the log at once, pkg/ubox-logd.patch
 cp $O/wireless.js $ROOT/www/luci-static/resources/view/network/wireless.js; chown -R 0:0 $ROOT
 sed -i "s/^DISTRIB_DESCRIPTION=.*/DISTRIB_DESCRIPTION='OpenWrt 23.05.5 for Deco BE85 ($VER)'/; s#^DISTRIB_TARGET=.*#DISTRIB_TARGET='be85/generic'#" $ROOT/etc/openwrt_release
 echo "$VER" > $ROOT/etc/be85-version

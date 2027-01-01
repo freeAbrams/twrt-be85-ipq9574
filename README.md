@@ -33,8 +33,15 @@ Speed on 6G: 3.3 to 3.6 Gbps at 320 MHz (Snapdragon 8 Gen 3), 2.1 Gbps at 160 MH
 
 The 2.5G ports were tested with a 1G link. The driver is the stock one, unchanged. If 2.5G doesn't work on yours, open an issue.
 
+About one start in five, 2.4G comes up with only the old 802.11b rates working, and devices keep dropping out. A service watches for this and resets the radio until it's good. Connected devices stay connected. To turn it off:
+
+```sh
+uci set be85.radio.mend24=0; uci commit be85; /etc/init.d/be85-radio24 restart
+```
+
 Not tested:
 
+- The 2.4G service on a real failure. The reset it does was tested separately and works
 - Router mode: NAT, firewall, PPPoE, MAP-E ([fleth](https://github.com/makeding/luci-app-fleth))
 - 10G RJ45. Both of these ports are dead on my unit :( so I can't check them. If yours work, let me know
 

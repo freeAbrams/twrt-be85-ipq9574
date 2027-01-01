@@ -22,6 +22,19 @@ The root file system must stay at or below 147 blocks (17.8 MiB), otherwise upda
     from the network (DHCP address or a confirmed neighbour); `/etc/be85-confirmed` then allows later starts without one.
     The Wi-Fi driver stays off on the third unconfirmed start, so the first starts of a new version need a cable.
   - `etc/config/be85` `region` JP or US: board data (power tables), regulatory database and country, used at boot.
+  - `etc/init.d/be85-radio24`, `usr/libexec/be85/radio24` mend the 2.4 GHz radio. About one start in five leaves it in a state in which nobody understands what it sends in
+    OFDM: clients fall back to 802.11b rates and are thrown out again and again. After every start (boot, `wifi`, LuCI) and every 5 minutes the service reads the radio's frame
+    counters every 10 s until 500 OFDM frames are sent, 60 s at most, and resets the chip (`cfg80211tool wifi0 pdev_reset 5`, nobody is thrown out) until it is good. After five
+    resets it rests for half an hour; never more than ten in an hour. With no clients the state cannot be seen, it waits for them.
+    `/var/run/qca-wlan/radio24`: `state` unknown, good, bad or gave-up, `resets`, `since`, `seen`, and for gave-up a `reason`: `resting` (tries again), `devices-silent`,
+    `stopped-until-boot:driver-does-not-answer` or `stopped-until-boot:reset-hangs`. Resets so far: `/var/run/qca-wlan/radio24.times`.
+    Off with one line: `uci set be85.radio.mend24=0; uci commit be85; /etc/init.d/be85-radio24 restart`; on again with `uci delete be85.radio.mend24` in its place.
+    Stopped by `driver-does-not-answer`: read the counters by hand (`cat /sys/kernel/debug/qdf/dp_wifistats_wifi0/cmd37`); if they come, `rm /var/run/qca-wlan/radio24.hung` and
+    the service goes on within 30 s. By `reset-hangs`: `reboot`.
+    With little traffic the counters can miss a bad radio. For this the option `mend24_hosts` in `/etc/config/be85`, section `radio`, names devices on 2.4 GHz that are always
+    there (default none): `uci set be85.radio.mend24_hosts='192.0.2.1 192.0.2.2'; uci commit be85; /etc/init.d/be85-radio24 restart`. When none answers a ping for 5 minutes and
+    the radio was not known to be good since its last start or reset, it is reset, three times in 6 hours at most. Only devices in the unit's own network, not behind a router:
+    when that restarts, they would seem silent.
   - `usr/sbin/fan` fan level and speed: `fan`, `fan auto`, `fan 0` to `fan 3`, `fan limits` (temperatures of the automatic mode, `etc/fan_config.json`);
     in LuCI under System > Fan. A fixed level (`be85.fan.level`)
     replaces `main_fanctrl` in the service `be85-board`; `etc/init.d/be85-fan` does this at boot.
@@ -36,11 +49,13 @@ The root file system must stay at or below 147 blocks (17.8 MiB), otherwise upda
   can get a new version with `opkg install` and `/etc/init.d/network restart`.
 - `pkg/` package list, local feed (`mkfeed.py`), vendor file list (`stock.py`), C parts (`build-c.sh`), LuCI patch,
   Chinese strings (`po.zh`), downloads (`prepare.sh`), `data/` (made by `mkdata.sh`).
+  `ubox-logd.patch`: the `logd` of 23.05 crashes and loses all messages when several programs read the log at once; ours replaces it in the image, `logread` is the original (test: `t_logd.py`).
 - `trace/` checks the Wi-Fi handler without hardware. `oracle.sh <config>` replays the stock scripts with stub tools and
   shows what they would do, `new.sh <config>` runs our handler under the real netifd, `matrix.py` compares both.
   Known harmless differences: `ht_capab` on 6 GHz, and EHT160 on channel 136 (we use 80 MHz there).
 - `test/` runs the image. In the BE85 emulator (`build/emu`, stock kernel, no radios): `t_boot.py`, `t_upgrade.py`,
   `t_upcut.py` (power cuts at the end of an update), `t_overlay.py` (what they leave behind), `t_kept.py` (recovery page, over older versions), `t_confirm.py`, `t_install.py serial|stock`.
+  Without an emulator, in small containers: `t_radio24.py` (service for 2.4 GHz).
   In a generic virtual machine with simulated radios and the real QCA hostapd: `t_wifi.py` (clients join), and with
   `t_wifi.py --keep` running, `luci.sh` (browser: BE mode, MLO, beamforming, region). `t_bridge.py` uses both: address of `br-lan`.
 

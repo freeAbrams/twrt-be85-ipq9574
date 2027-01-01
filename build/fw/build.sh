@@ -5,7 +5,7 @@
 set -e
 cd "$(dirname "$0")"; D=$PWD; O=$D/out; ROOT=$O/root; HOSTBIN=$D/ib/staging_dir/host/bin; VER=${VER:-$(date +%Y%m%d)}
 mkdir -p $O $D/feed
-[ -e $O/bin/libiwinfo.so.20261216 ] || pkg/build-c.sh > $O/build-c.log 2>&1
+[ -e $O/bin/logd ] || pkg/build-c.sh > $O/build-c.log 2>&1
 python3 pkg/kmods.py > $O/kmods.log
 python3 pkg/mkfeed.py $D/feed
 python3 pkg/luci-patch.py src/luci/modules/luci-mod-network/htdocs/luci-static/resources/view/network/wireless.js $O/wireless.js

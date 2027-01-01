@@ -15,16 +15,18 @@ get packages/aarch64_generic/base/Packages.gz packages_aarch64_generic_base_Pack
 # hostapd.sh of OpenWrt, for the handler tests in trace/
 [ -e $D/x/hc/lib/netifd/hostapd.sh ] || { mkdir -p $D/x/hc; f=$(awk '$1=="Package:"{q=$2} q=="hostapd-common"&&/^Filename/{print $2}' $D/x/base.idx)
   curl -fsSL -o $D/x/hc/h.ipk $B/packages/aarch64_generic/base/$f; tar xzOf $D/x/hc/h.ipk ./data.tar.gz | tar xz -C $D/x/hc; }
-# sources, at the revisions of 23.05.5; iwinfo is newer (Wi-Fi 7) and gets the QCA station data
+# sources, at the revisions of 23.05.5; iwinfo is newer (Wi-Fi 7) and gets the QCA station data, logd of ubox a correction
 while read -r name rev; do
   [ -d $D/src/$name ] || { git clone -q https://git.openwrt.org/project/$name.git $D/src/$name; git -C $D/src/$name checkout -q $rev
-    [ $name != iwinfo ] || git -C $D/src/$name apply $D/pkg/iwinfo-qca.patch; }
+    [ $name != iwinfo ] || git -C $D/src/$name apply $D/pkg/iwinfo-qca.patch
+    [ $name != ubox ] || git -C $D/src/$name apply $D/pkg/ubox-logd.patch; }
 done <<L
 libubox 75a3b870
 ubus f787c97b
 uci 5781664d
 libnl-tiny bc92a280
 rpcd c07ab2f9
+ubox 4c7b720b
 iwinfo fddb8642
 luci 3d39e8c38cfa276d5cdfad7105dbf47933eaed4f
 L

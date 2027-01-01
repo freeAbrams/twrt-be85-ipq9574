@@ -1,5 +1,5 @@
 #!/bin/bash
-# Cross-compile the few C parts against the libraries of OpenWrt 23.05.5: libiwinfo + iwinfo, the rpcd modules that use it, be85-fit
+# Cross-compile the few C parts against the libraries of OpenWrt 23.05.5: libiwinfo + iwinfo, the rpcd modules that use it, logd, be85-fit
 set -e
 H=$(cd "$(dirname "$0")" && pwd); D=$H/..; S=$D/sysroot; O=$D/out/bin; T=$(ls -d $D/sdk/staging_dir/toolchain*/bin)
 export STAGING_DIR=$D/sdk/staging_dir PATH=$T:$PATH; CC=aarch64-openwrt-linux-gcc; SO=20261216
@@ -30,5 +30,6 @@ $CC $CF -Iinclude -I$D/src/iwinfo/include $LF -L$O -shared -o $O/rpcd-iwinfo.so 
 L=$D/src/luci/libs/rpcd-mod-luci/src
 sed "s#/usr/lib/libiwinfo.so\*#/usr/lib/libiwinfo.so.$SO#" $L/luci.c > $D/out/rpcd-luci.c
 $CC $CF -I$D/src/rpcd/include -I$D/src/iwinfo/include $LF -shared -o $O/rpcd-luci.so $D/out/rpcd-luci.c -lubox -lubus -lnl-tiny -ldl
+cd $D/src/ubox; $CC $CF -I$S/inc/libubox $LF -o $O/logd log/logd.c log/syslog.c -lubox -lubus
 $CC -O2 -Wall -static -o $O/be85-fit $H/be85-fit.c
-aarch64-openwrt-linux-strip $O/*.so.* $O/iwinfo $O/rpcd-*.so $O/be85-fit; ls -la $O
+aarch64-openwrt-linux-strip $O/*.so.* $O/iwinfo $O/rpcd-*.so $O/logd $O/be85-fit; ls -la $O

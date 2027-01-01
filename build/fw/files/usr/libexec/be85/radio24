@@ -1,0 +1,194 @@
+#!/bin/sh
+# Mends the 2.4 GHz radio.  About one start in five leaves it in a state in which its clients understand nothing that it sends in OFDM: they
+# fall back to the rates of 802.11b and are thrown out again and again.  "pdev_reset 5" (cold reset of this chip, calibration put
+# back) cures it and throws nobody out, but is a draw as well: judge, reset, judge again.
+#
+# Judged by the radio's own counters.  Another program that wants to look after the radio asks "/etc/init.d/be85-radio24 running" first and
+# takes the same two locks; names and values in the state file stay as they are for it.  See README.md.
+#
+# usage: radio24          the service (/etc/init.d/be85-radio24), switched off with be85.radio.mend24=0
+#        radio24 reset    one reset with a time limit; 75 = a radio goes up or down, 99 = the driver's tool hangs
+: "${RUN:=/var/run/qca-wlan}" "${LOCKS:=/var/lock}" "${NET:=/sys/class/net}" "${COUNTERS:=/sys/kernel/debug/qdf/dp_wifistats_wifi0/cmd37}"
+: "${WINDOW:=10}" "${SETTLE:=5}" "${AGAIN:=30}" "${SLOW:=300}" "${REST:=1800}" "${ASK:=30}" "${RETURN:=300}"
+STATE=$RUN/radio24		# read by others
+HUNG=$RUN/radio24.hung		# the driver did not answer: hands off until the next boot
+TIMES=$RUN/radio24.times	# one line for each reset: uptime, reason
+SNAP=$RUN/radio24.snap; RESULT=$RUN/radio24.result
+
+say() { logger -t be85 "2.4 GHz $*"; }
+now() { local s; read -r s < /proc/uptime; echo "${s%%.*}"; }
+
+# The handler of netifd waits for qca-wlan without end, for every radio.  So only this shell holds the lock, never the tool, and
+# it goes away after ten seconds, whatever the tool does.
+reset() {
+	local tool n=0
+
+	rm -f "$RESULT"
+	exec 9> "$LOCKS/qca-wlan"; flock -n 9 || exit 75
+	(cfg80211tool wifi0 pdev_reset 5; echo $? > "$RESULT.new"; mv "$RESULT.new" "$RESULT") 9>&- 8>&- > /dev/null 2>&1 & tool=$!
+	until [ -s "$RESULT" ]; do
+		[ $n -lt 10 ] || { kill -9 $tool; exit 99; }
+		sleep 1 9>&-; n=$((n + 1))
+	done
+	exit "$(cat "$RESULT")"
+}
+
+# interface numbers of the radio: another number is another start
+start_id() {
+	local i id=
+	for i in "$NET"/ath*; do
+		[ "$(cat "$i/parent" 2> /dev/null)" = wifi0 ] && id="$id $(cat "$i/ifindex" 2> /dev/null)"
+	done
+	echo "$id"
+}
+
+status() {	# [state [reason for gave-up]]
+	[ -z "$1" ] || { [ "$1" = "$state" ] || since=$(now); state=$1 reason=$2; }
+	printf 'state=%s\nresets=%s\nsince=%s\nseen=%s\nreason=%s\n' "$state" "$resets" "$since" "$(now)" "$reason" > "$STATE.new" && mv "$STATE.new" "$STATE"
+}
+
+# Devices on 2.4 GHz that are always there (be85.radio.mend24_hosts), for the times when the counters say too little.  None answers:
+# one more miss, ten are five minutes.  One answers: two less, because in the bad state an answer gets through now and then.
+# Every bad state seen so far began with a start of the radio or a reset.  So once the radio is known to be good since then ($known: the
+# counters surely say so, or an answer in twenty rounds in a row), silent devices are no reason for a reset, they may just have no power.
+ask() {
+	local h
+	[ -n "$HOSTS" ] && [ $(($(now) - asked)) -ge "$ASK" ] || return 0
+	asked=$(now)
+	for h in $HOSTS; do
+		ping -c 1 -W 2 "$h" 8>&- > /dev/null 2>&1 && { misses=$((misses > 2 ? misses - 2 : 0)); answers=$((answers + 1)); [ $answers -lt 20 ] || known=1; return; }
+	done
+	misses=$((misses < 10 ? misses + 1 : 10)) answers=0
+}
+
+pause() {	# seconds; ends at once with a new start
+	local end=$(($(now) + $1)) left
+	while left=$((end - $(now))); [ $left -gt 0 ]; do
+		[ "$(start_id)" = "$id" ] || return 1
+		status
+		sleep $((left < 10 ? left : 10)) 8>&-
+		ask
+	done
+	[ "$(start_id)" = "$id" ]
+}
+
+# one line "uptime ofdm cck newer heard" in $line: sent in OFDM, in CCK, in HT and later; received in all but CCK, that includes
+# the neighbours.  The driver may never answer, so it is asked in the background; it waits two seconds for the chip itself.
+snap() {
+	local reader n=0
+
+	rm -f "$SNAP"
+	(
+		read -r t rest < /proc/uptime
+		# each counter has to be there exactly once
+		awk -v t="$t" '/^[rt]x_pkt_cnt\[[0-9]\] *=/ {
+				k = substr($0, 1, 1) substr($0, 12, 1); v = $0; sub(/.*=/, "", v); n[k]++; c[k] = v + 0
+			} END {
+				for (i = 0; i < 10; i++) if (n["t" i] != 1 || i < 8 && n["r" i] != 1) { print "x"; exit }
+				for (i = 2; i < 10; i++) s += c["t" i]
+				for (i = 2; i < 8; i++) r += c["r" i]
+				printf "%s %.0f %.0f %.0f %.0f\n", t, c["t0"], c["t1"], s, r + c["r0"]
+			}' "$COUNTERS" > "$SNAP.new"
+		mv "$SNAP.new" "$SNAP"
+	) 8>&- 2> /dev/null & reader=$!
+	until [ -e "$SNAP" ]; do
+		[ $n -lt 10 ] || { kill -9 $reader; line=x; unanswered=$((unanswered + 1)); return 1; }
+		sleep 1 8>&-; n=$((n + 1))
+	done
+	unanswered=0; line="$(cat "$SNAP")"
+}
+
+# Two lines of snap -> bad, good, likely (good, but only by what is heard: neighbours can hide a bad radio with little traffic),
+# unknown, or more: the window grows until 500 frames are sent in OFDM, six readings at most.
+judge() {
+	echo "$1 $2" | awk -v full=$((WINDOW * 6 - WINDOW / 2)) 'NF != 10 { print "unknown"; exit } {
+		for (i = 2; i <= 5; i++) { d[i] = $(i + 5) - $i; if (d[i] < 0) { print "unknown"; exit } }
+		if (d[2] < 500 && $6 - $1 < full) print "more"
+		else if (d[2] >= 500 && d[2] >= 30 * d[4] && d[2] >= 4 * d[5] && d[2] <= 10 * d[3]) print "bad"
+		else if (d[2] >= 50 && d[2] <= 15 * d[4]) print "good"
+		else if (d[2] >= 50 && d[2] <= 2 * d[5]) print "likely"
+		else print "unknown"
+	}'
+}
+
+give_up() { echo "$1" > "$HUNG"; say "is left alone until the next boot: $1"; }
+stopped() {
+	[ -e "$HUNG" ] || return 0
+	while [ -e "$HUNG" ]; do status gave-up "stopped-until-boot:$(cat "$HUNG")"; sleep 30 8>&-; done
+	status unknown
+}
+
+recent() { awk -v from=$(($(now) - $1)) -v why="$2" '$1 >= from && (why == "" || $2 == why) { n++ } END { print n + 0 }' "$TIMES"; }	# seconds, [reason]: resets
+
+mend() {	# reason, text for the log
+	"$0" reset 8>&-
+	case $? in
+		75) return 1;;		# a radio goes up or down
+		99) give_up reset-hangs; return 1;;
+	esac
+	echo "$(now) $1" >> "$TIMES"; resets=$((resets + 1)) known=0 answers=0; say "$2"; status
+}
+
+# The counters do not say that the radio is good and none of the devices answers
+silent() {
+	[ "$(recent "$RETURN")" -eq 0 ] || return	# they need time to come back
+	if [ "$(recent 21600 silent)" -ge 3 ] || [ "$(recent 3600)" -ge 10 ]; then
+		[ "$state" = gave-up ] || say "is not known to be good and $HOSTS still silent, giving up for some hours"
+		status gave-up devices-silent
+	else
+		mend silent "is not known to be good and no answer from $HOSTS, reset"
+	fi
+}
+
+# From the first reading to the last judgement, with the lock: two readers at once get each other's text.
+look() {
+	local first verdict twice=0
+
+	while :; do
+		snap; first=$line verdict=more
+		while [ "$verdict" = more ]; do
+			pause "$WINDOW" || return
+			snap
+			[ $unanswered -lt 3 ] || { give_up driver-does-not-answer; return; }
+			verdict=$(judge "$first" "$line")
+		done
+		[ "$(start_id)" = "$id" ] || return
+		[ "$verdict" != good ] || known=1
+		[ "$verdict" != likely ] || { verdict=good; [ $misses -lt 10 ] || [ $known = 1 ] || verdict=unknown; }
+		case "$verdict" in
+			good)
+				[ $tries -eq 0 ] || say "is good again"
+				tries=0 rest=0; status good; return;;
+			unknown)
+				# after "gave-up" and "bad" only a good radio changes the state
+				[ "$state" != good ] || status unknown
+				[ $misses -lt 10 ] || [ $known = 1 ] || silent
+				return;;
+		esac
+		# once more before the first reset: a client that leaves in the middle of a download looks like this for a moment
+		[ $tries -gt 0 ] || [ $twice -eq 1 ] || { twice=1; continue; }
+		[ "$(now)" -ge $rest ] || return
+		if [ $tries -ge 5 ] || [ "$(recent 3600)" -ge 10 ]; then
+			say "is still bad after $(recent 3600) resets in an hour, next attempt in half an hour"
+			tries=0 rest=$(($(now) + REST)); status gave-up resting; return
+		fi
+		status bad
+		mend bad "came up in a bad state, reset $((tries + 1))" || return
+		tries=$((tries + 1)); pause "$SETTLE" || return
+	done
+}
+
+[ "$1" = reset ] && reset
+mkdir -p "$RUN" "$LOCKS"; exec 8> "$LOCKS/be85-radio24"; : >> "$TIMES"
+id=none state= since=0 resets=0 tries=0 rest=0 unanswered=0 misses=0 answers=0 known=0 asked=0 line= reason=
+status unknown; stopped
+while :; do
+	new="$(start_id)"
+	[ "$new" = "$id" ] || { id=$new resets=0 tries=0 rest=0 misses=0 answers=0 known=0; status unknown; pause "$SETTLE" || continue; }
+	if [ -n "$id" ] && flock -n 8; then
+		look
+		flock -u 8
+	fi
+	stopped
+	case "$state$misses" in good0|gave-up0) pause "$SLOW";; *) pause "$AGAIN";; esac
+done

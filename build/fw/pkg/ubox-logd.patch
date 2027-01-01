@@ -1,0 +1,18 @@
+logd: do not free a client inside the notify_write callback
+
+libubox goes on using the stream after this callback (ustream_write_pending).  With several "logread" at the same time the memory
+already belongs to the next client: logd crashes and all messages are lost.  Close it from notify_state instead.  libubox itself is
+corrected in 17f527f (2026-07-08); that version changes struct ustream and does not fit the programs of 23.05.
+
+--- a/log/logd.c
++++ b/log/logd.c
+@@ -77,7 +77,8 @@ static void client_notify_write(struct ustream *s, int bytes)
+ 	if (ustream_pending_data(s, true))
+ 		return;
+ 
+-	client_close(s);
++	/* the caller still uses the stream: closed from notify_state */
++	ustream_state_change(s);
+ }
+ 
+ static void

@@ -33,8 +33,15 @@ TP-Link Deco BE85 V2（IPQ9574）的 OpenWrt 23.05.5。TWRT 就是 TP 的 WRT。
 
 2.5G 电口是在 1G 速率下测的。驱动就是原厂的，没动过。跑 2.5G 遇到问题请提 issue。
 
+2.4G 大约每启动五次有一次不正常：只剩 802.11b 的低速率能用，设备反复掉线。固件里有个服务会检查，发现了就重置 2.4G，直到正常为止，已连接的设备不会掉线。不想用可以关掉：
+
+```sh
+uci set be85.radio.mend24=0; uci commit be85; /etc/init.d/be85-radio24 restart
+```
+
 没测过：
 
+- 2.4G 这个服务还没遇到过真正的故障。它用的重置方法单独测过，有效
 - 路由模式：NAT、防火墙、PPPoE、MAP-E（[fleth](https://github.com/makeding/luci-app-fleth)）
 - 10G 电口。我这台两个 10G 电口都是坏的 :( 实在没法测，你的能用的话告诉我一声
 
